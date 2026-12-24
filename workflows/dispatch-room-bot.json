@@ -1,0 +1,2189 @@
+{
+  "name": "Dispatch Room Bot (ห้องจ่ายงาน)",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "0 9 * * *"
+            }
+          ]
+        }
+      },
+      "id": "6d6936a2-1a9f-486d-81fa-73c324305afe",
+      "name": "Schedule Trigger - แจ้งก่อนเริ่มงาน 9 โมง",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        9440,
+        9824
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const DAYS_BEFORE = 7; // แจ้งล่วงหน้ากี่วัน\n\nfunction parseDate(str) {\n  if (!str) return null;\n  str = str.toString().trim();\n  let m = str.match(/^(\\d{4})-(\\d{1,2})-(\\d{1,2})/);\n  if (m) return new Date(+m[1], +m[2] - 1, +m[3]);\n  m = str.match(/^(\\d{1,2})\\/(\\d{1,2})\\/(\\d{4})/);\n  if (m) return new Date(+m[3], +m[2] - 1, +m[1]);\n  m = str.match(/^(\\d{1,2})-(\\d{1,2})-(\\d{4})/);\n  if (m) return new Date(+m[3], +m[2] - 1, +m[1]);\n  const d = new Date(str);\n  return isNaN(d.getTime()) ? null : d;\n}\nconst esc = s => String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');\nconst fmt = d => `${String(d.getDate()).padStart(2,'0')}/${String(d.getMonth()+1).padStart(2,'0')}/${d.getFullYear()}`;\n\nconst now = new Date();\nconst today = new Date(now.getFullYear(), now.getMonth(), now.getDate());\n\nreturn items.filter(item => {\n  const j = item.json;\n  if (!j.topic_id) return false;\n  if ((j.ticket_status || '').toString().toUpperCase() === 'COMPLETE') return false;\n  if (j.topic_closed_time) return false;\n  if (j.start_notified_date) return false;\n  const start = parseDate(j.start_date);\n  if (!start) return false;\n  const diff = Math.round((start - today) / 86400000);\n  return diff >= 0 && diff <= DAYS_BEFORE;\n}).map(item => {\n  const j = item.json;\n  const start = parseDate(j.start_date);\n  const end = parseDate(j.end_date);\n  const diff = Math.round((start - today) / 86400000);\n  const when = diff === 0 ? 'เริ่มวันนี้' : `เริ่มอีก ${diff} วัน`;\n  const detail = (j.detail || '').toString().slice(0, 300);\n  const msg =\n`🔔 <b>แจ้งเตือนก่อนเริ่มงาน [${esc(j.project)}]</b>\\n` +\n`งาน: ${esc(j.task_name)}\\n` +\n`⏳ ${when} (เริ่มพัฒนา ${fmt(start)}${end ? ' | สิ้นสุด ' + fmt(end) : ''})\\n\\n` +\n`รายละเอียด:\\n${esc(detail) || '-'}\\n\\n` +\n`ผู้พัฒนา: <a href=\"tg://user?id=${esc(j.requester_id)}\">${esc(j.requester_name)}</a>\\n` +\n`👉 ห้องงาน: ${esc(j.messageLink)}`;\n  return { json: { ...j, __msg: msg } };\n});"
+      },
+      "id": "bad92a1a-d19c-44de-a1a8-9acd101e26c5",
+      "name": "Code - กรองงานใกล้เริ่ม",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        9952,
+        9824
+      ]
+    },
+    {
+      "parameters": {
+        "chatId": "<NOTIFY_CHAT_ID>",
+        "text": "={{ $json.__msg }}",
+        "additionalFields": {
+          "appendAttribution": false,
+          "parse_mode": "HTML",
+          "message_thread_id": "<NOTIFY_THREAD_ID>"
+        }
+      },
+      "id": "4c798218-9323-4edf-81c0-15a3e1e395d0",
+      "name": "Telegram - แจ้งเริ่มงาน (ห้องแจ้งเริ่มงาน)",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        10208,
+        9824
+      ]
+    },
+    {
+      "parameters": {
+        "authentication": "serviceAccount",
+        "operation": "update",
+        "documentId": {
+          "__rl": true,
+          "value": "https://docs.google.com/spreadsheets/d/<GOOGLE_SHEET_ID>/edit?usp=sharing",
+          "mode": "url"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Dispatch_data",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "topic_id": "={{ $('Code - กรองงานใกล้เริ่ม').item.json.topic_id }}",
+            "start_notified_date": "={{ $now.format('dd/MM/yyyy HH:mm:ss') }}"
+          },
+          "matchingColumns": [
+            "topic_id"
+          ],
+          "schema": [
+            {
+              "id": "topic_id",
+              "displayName": "topic_id",
+              "required": false,
+              "defaultMatch": true,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "start_notified_date",
+              "displayName": "start_notified_date",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "id": "578fdb07-b7be-49d3-b73c-e493fbffd42d",
+      "name": "Google Sheets - บันทึกแจ้งเริ่มงานแล้ว",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        10464,
+        9824
+      ]
+    },
+    {
+      "parameters": {
+        "authentication": "serviceAccount",
+        "documentId": {
+          "__rl": true,
+          "value": "https://docs.google.com/spreadsheets/d/<GOOGLE_SHEET_ID>/edit?usp=sharing",
+          "mode": "url"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Dispatch_data",
+          "mode": "name"
+        },
+        "options": {}
+      },
+      "id": "b0413c2d-c156-41b9-a75a-f523ac79ee7b",
+      "name": "Google Sheets - อ่านงานทั้งหมด1",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        9696,
+        9824
+      ]
+    },
+    {
+      "parameters": {
+        "updates": [
+          "message"
+        ],
+        "additionalFields": {}
+      },
+      "id": "e9b26c41-d18b-4d35-879e-2656f6d3df24",
+      "name": "Telegram Trigger (#งาน)",
+      "type": "n8n-nodes-base.telegramTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        8112,
+        9008
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "\nconst m = $json.message;\nif (!m || !m.from || m.from.is_bot) return [];\nconst text = (m.text || m.caption || '').trim();\nconst mt = text.match(/^#(PROJECT_A|PROJECT_B|PROJECT_C)(?:@\\w+)?(?:\\s+([\\s\\S]*))?$/i);\nif (!mt) return [];\n\n// ไม่รับคำสั่งจาก General (ต้องพิมพ์ในห้อง/topic เท่านั้น) — การตรวจสิทธิ์ห้องทำที่ node ถัดไป\nconst replyThread = String(m.message_thread_id || '');\nif (!replyThread) return [];\n\nconst MAP = { 'project_a': 'PROJECT_A', 'project_b': 'PROJECT_B', 'project_c': 'PROJECT_C' };\nconst project = MAP[mt[1].toLowerCase()];\nconst taskName = (mt[2] || '').trim();\n\nconst params = {\n  chat_id: String(m.chat.id),\n  message_id: String(m.message_id),\n  thread_id: replyThread,\n  chat_title: m.chat.title || '',\n  user: m.from.first_name || '',\n  from_id: String(m.from.id),\n  username: m.from.username || '',\n  project: project,\n  task_name: taskName\n};\nconst qs = Object.keys(params).map(k => k + '=' + encodeURIComponent(params[k])).join('&');\nconst formUrl = 'https://<YOUR_N8N_DOMAIN>/webhook/dispatch-form-v1?' + qs;\n\nreturn [{ json: {\n  chat_id: m.chat.id,\n  message_id: m.message_id,\n  reply_thread_id: replyThread,\n  project,\n  task_name: taskName,\n  form_href: formUrl.replace(/&/g, '&amp;')\n} }];\n"
+      },
+      "id": "40cd7012-7bf0-4180-b429-2ddd662580f3",
+      "name": "Code - ตรวจคำสั่ง # และแยกข้อมูล",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        8432,
+        8704
+      ]
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $json.chat_id }}",
+        "text": "=<a href=\"{{ $json.form_href }}\">👉 คลิกที่นี่เพื่อเปิดฟอร์มมอบหมายงาน [{{ $json.project }}]</a>",
+        "additionalFields": {
+          "appendAttribution": false,
+          "parse_mode": "HTML",
+          "reply_to_message_id": "={{ $json.message_id }}",
+          "message_thread_id": "={{ $json.reply_thread_id }}"
+        }
+      },
+      "id": "c2a590c4-c243-473b-b6e8-4d8e4201a990",
+      "name": "Bot Reply with Form Link",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        9216,
+        8704
+      ]
+    },
+    {
+      "parameters": {
+        "path": "dispatch-form-v1",
+        "responseMode": "responseNode",
+        "options": {
+          "allowedOrigins": "*"
+        }
+      },
+      "id": "6a77a8df-db2e-41c3-a5ab-0210100ed8bd",
+      "name": "Webhook (เปิดหน้าฟอร์ม)",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 1,
+      "position": [
+        8144,
+        9600
+      ]
+    },
+    {
+      "parameters": {
+        "html": "<!DOCTYPE html>\n<html lang=\"th\">\n<head>\n<meta charset=\"UTF-8\">\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1.0\">\n<title>มอบหมายงานใหม่</title>\n<link rel=\"preconnect\" href=\"https://fonts.googleapis.com\">\n<link href=\"https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Thai:wght@400;500;600;700&family=IBM+Plex+Mono:wght@500;600;700&display=swap\" rel=\"stylesheet\">\n<style>\n  :root{ --paper:#ECEEE8; --sheet:#FFFDF8; --carbon-1:#F4E6B8; --carbon-2:#F2D2CB; --ink:#171B18; --ink-soft:#4A4F49; --line:#D6D8CF; --signal:#1F6F5C; --signal-ink:#EAF3F0; --danger:#A23B2E; --danger-ink:#F6E9E6; }\n  *{ box-sizing:border-box; }\n  body{ margin:0; min-height:100vh; background:var(--paper); background-image:radial-gradient(circle at 1px 1px, rgba(23,27,24,0.05) 1px, transparent 0); background-size:18px 18px; font-family:'IBM Plex Sans Thai',sans-serif; color:var(--ink); display:flex; align-items:center; justify-content:center; padding:32px 16px; }\n  .mono{ font-family:'IBM Plex Mono',monospace; }\n  .stack{ position:relative; width:100%; max-width:520px; }\n  .stack::before,.stack::after{ content:\"\"; position:absolute; inset:0; z-index:0; border-radius:4px; box-shadow:0 1px 2px rgba(23,27,24,0.08); }\n  .stack::before{ background:var(--carbon-1); transform:rotate(-2.2deg) translate(2px,5px); }\n  .stack::after{ background:var(--carbon-2); transform:rotate(1.6deg) translate(-3px,7px); }\n  .sheet{ position:relative; z-index:1; background:var(--sheet); border:1px solid var(--ink); border-radius:4px; box-shadow:0 2px 0 rgba(23,27,24,0.9); }\n  .ticket-head{ background:var(--ink); color:var(--sheet); padding:20px 24px; display:flex; justify-content:space-between; align-items:flex-start; gap:14px; border-radius:3px 3px 0 0; }\n  .ticket-head h1{ font-size:18px; letter-spacing:0.06em; margin:0; }\n  .tag-label{ font-size:10.5px; letter-spacing:0.12em; text-transform:uppercase; color:rgba(255,255,255,0.5); display:block; text-align:right; }\n  .tag-value{ font-size:15px; font-weight:700; color:#F4D9A6; display:block; margin-top:3px; text-align:right; }\n  .body-pad{ padding:26px 24px 24px; }\n  .field{ margin-bottom:22px; }\n  .field-tag{ font-size:12px; letter-spacing:0.1em; color:var(--ink-soft); display:block; margin-bottom:8px; }\n  .field-tag .num{ color:var(--signal); font-weight:700; margin-right:6px; }\n  .req::after{ content:\" *\"; color:var(--danger); }\n  .row{ display:flex; gap:14px; }\n  .row .field{ flex:1; min-width:0; }\n  input[type=text], input[type=date], textarea{ width:100%; font-family:'IBM Plex Sans Thai',sans-serif; font-size:16.5px; color:var(--ink); background:transparent; border:none; border-bottom:1.5px solid var(--line); padding:9px 2px; border-radius:0; outline:none; transition:border-color .15s; }\n  input[readonly]{ color:var(--ink-soft); }\n  input:focus, textarea:focus{ border-color:var(--signal); }\n  textarea{ border:1.5px solid var(--line); border-radius:4px; padding:12px 14px; resize:vertical; line-height:1.6; }\n  .submit-btn{ width:100%; font-family:'IBM Plex Mono',monospace; font-size:14.5px; letter-spacing:0.08em; text-transform:uppercase; font-weight:600; color:var(--sheet); background:var(--ink); border:none; border-radius:3px; padding:15px; cursor:pointer; transition:background .15s; margin-top:8px; }\n  .submit-btn:hover{ background:var(--signal); }\n  .submit-btn:disabled{ opacity:.6; cursor:default; }\n  .stamp{ margin:0 24px 24px; padding:15px 17px; border-radius:4px; font-size:14.5px; font-weight:600; text-align:center; border:1.5px solid; }\n  .stamp.ok{ background:var(--signal-ink); color:var(--signal); border-color:var(--signal); }\n  .stamp.err{ background:var(--danger-ink); color:var(--danger); border-color:var(--danger); }\n  .hidden{ display:none !important; }\n</style>\n</head>\n<body>\n  <div class=\"stack\">\n    <div class=\"sheet\">\n      <div class=\"ticket-head\">\n        <h1>มอบหมายงานใหม่</h1>\n        <div>\n          <span class=\"tag-label mono\">Project</span>\n          <span class=\"tag-value mono\" id=\"projectTag\">-</span>\n        </div>\n      </div>\n\n      <form id=\"dispatchForm\" onsubmit=\"return false;\">\n        <div class=\"body-pad\">\n          <div class=\"field\">\n            <span class=\"field-tag mono\"><span class=\"num\">01</span>ชื่อผู้พัฒนา</span>\n            <input type=\"text\" id=\"requesterInput\" readonly>\n          </div>\n\n          <div class=\"field\">\n            <span class=\"field-tag mono req\"><span class=\"num\">02</span>ชื่องาน</span>\n            <input type=\"text\" id=\"taskNameInput\" placeholder=\"เช่น ปรับหน้ารายงานยอดขาย\">\n          </div>\n\n          <div class=\"row\">\n            <div class=\"field\">\n              <span class=\"field-tag mono req\"><span class=\"num\">03</span>วันเริ่มพัฒนา</span>\n              <input type=\"date\" id=\"startDateInput\">\n            </div>\n            <div class=\"field\">\n              <span class=\"field-tag mono req\"><span class=\"num\">04</span>วันสิ้นสุด</span>\n              <input type=\"date\" id=\"endDateInput\">\n            </div>\n          </div>\n\n          <div class=\"field\">\n            <span class=\"field-tag mono req\"><span class=\"num\">05</span>รายละเอียดงาน</span>\n            <textarea id=\"detailInput\" rows=\"5\" placeholder=\"อธิบายสิ่งที่ต้องทำ ขอบเขตงาน ลิงก์เอกสารที่เกี่ยวข้อง...\"></textarea>\n          </div>\n\n          <button type=\"button\" id=\"btnSubmit\" class=\"submit-btn\">สร้างห้องงาน</button>\n        </div>\n      </form>\n\n      <div id=\"statusMessage\" class=\"stamp hidden\"></div>\n    </div>\n  </div>\n\n  <script>\n    const urlParams = new URLSearchParams(window.location.search);\n    const project = urlParams.get('project') || '';\n    const statusMsg = document.getElementById('statusMessage');\n\n    document.getElementById('projectTag').innerText = project || '-';\n    document.getElementById('requesterInput').value = urlParams.get('user') || '';\n    document.getElementById('taskNameInput').value = (urlParams.get('task_name') || '').trim();\n\n    const pad = n => String(n).padStart(2, '0');\n    const t = new Date();\n    document.getElementById('startDateInput').value = t.getFullYear() + '-' + pad(t.getMonth() + 1) + '-' + pad(t.getDate());\n\n    document.getElementById('btnSubmit').addEventListener('click', async function (e) {\n      e.preventDefault();\n      const btn = this;\n      const taskName = document.getElementById('taskNameInput').value.trim();\n      const startDate = document.getElementById('startDateInput').value;\n      const endDate = document.getElementById('endDateInput').value;\n      const detail = document.getElementById('detailInput').value.trim();\n\n      if (!project) { alert('ไม่พบรหัสโปรเจกต์ กรุณาเปิดฟอร์มจากลิงก์ที่บอทส่งให้อีกครั้งครับ'); return; }\n      if (!taskName) { alert('กรุณากรอกชื่องานก่อนครับ'); return; }\n      if (!startDate || !endDate) { alert('กรุณาเลือกวันเริ่มและวันสิ้นสุดให้ครบครับ'); return; }\n      if (endDate < startDate) { alert('วันสิ้นสุดต้องไม่ก่อนวันเริ่มพัฒนาครับ'); return; }\n      if (!detail) { alert('กรุณากรอกรายละเอียดงานก่อนครับ'); return; }\n\n      btn.disabled = true;\n      btn.innerText = 'กำลังสร้างห้อง...';\n\n      const payload = {\n        messagefromid: urlParams.get('from_id') || '',\n        first_name: document.getElementById('requesterInput').value,\n        username: urlParams.get('username') || '',\n        messagechatid: urlParams.get('chat_id') || '',\n        messagechattitle: urlParams.get('chat_title') || '',\n        message_id: urlParams.get('message_id') || '',\n        reply_thread_id: urlParams.get('thread_id') || '',\n        project: project,\n        task_name: taskName,\n        start_date: startDate,\n        end_date: endDate,\n        detail: detail\n      };\n\n      try {\n        const response = await fetch(window.location.origin + window.location.pathname, {\n          method: 'POST',\n          headers: { 'Content-Type': 'application/json' },\n          body: JSON.stringify(payload)\n        });\n        if (!response.ok) throw new Error('Submit failed');\n        statusMsg.className = 'stamp ok';\n        statusMsg.innerText = 'สร้างห้องงานเรียบร้อยแล้ว! กำลังปิดหน้าต่าง...';\n        document.getElementById('dispatchForm').style.display = 'none';\n        setTimeout(function () { window.close(); }, 1500);\n      } catch (err) {\n        console.error(err);\n        statusMsg.className = 'stamp err';\n        statusMsg.innerText = 'เกิดข้อผิดพลาดในการส่งข้อมูล กรุณาลองใหม่';\n        btn.disabled = false;\n        btn.innerText = 'สร้างห้องงาน';\n      }\n    });\n  </script>\n</body>\n</html>\n"
+      },
+      "id": "083c7bff-e09c-48d7-9c95-5458a8942e51",
+      "name": "HTML",
+      "type": "n8n-nodes-base.html",
+      "typeVersion": 1.2,
+      "position": [
+        8352,
+        9600
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "text",
+        "responseBody": "={{ $json.html }}",
+        "options": {}
+      },
+      "id": "7a89bfcf-db1d-4af7-b762-aab33d187fdd",
+      "name": "Respond Web Form",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        8560,
+        9600
+      ]
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "dispatch-form-v1",
+        "responseMode": "responseNode",
+        "options": {
+          "allowedOrigins": "*"
+        }
+      },
+      "id": "dc39366c-4965-43ca-8b78-b7085a9be3d2",
+      "name": "Webhook (รับข้อมูลจากฟอร์ม)",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 1,
+      "position": [
+        8928,
+        9600
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "\nconst b = $input.first().json.body || {};\nconst esc = s => String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');\nconst fmt = d => {\n  const m = String(d || '').match(/^(\\d{4})-(\\d{2})-(\\d{2})/);\n  return m ? `${m[3]}/${m[2]}/${m[1]}` : String(d || '');\n};\nreturn [{ json: {\n  ...b,\n  task_name_html: esc(b.task_name),\n  detail_html: esc(b.detail),\n  first_name_html: esc(b.first_name),\n  start_date_th: fmt(b.start_date),\n  end_date_th: fmt(b.end_date)\n} }];\n"
+      },
+      "id": "0763311d-c03a-403c-8974-42341c19529b",
+      "name": "Code - เตรียมข้อมูลจากฟอร์ม",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        9184,
+        9600
+      ]
+    },
+    {
+      "parameters": {
+        "url": "https://api.telegram.org/bot<TELEGRAM_BOT_TOKEN>/getForumTopicIconStickers",
+        "options": {}
+      },
+      "id": "0010a199-ddd0-46aa-963e-db96056cb15d",
+      "name": "HTTP Request - ดึงไอคอน Topic",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        9456,
+        9600
+      ],
+      "continueOnFail": true
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.telegram.org/bot<TELEGRAM_BOT_TOKEN>/createForumTopic",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ (() => { const b = $('Code - เตรียมข้อมูลจากฟอร์ม').item.json; const body = { chat_id: b.messagechatid, name: `[${b.project}] ${(b.task_name || '')}`.substring(0, 128) }; try { const list = $('HTTP Request - ดึงไอคอน Topic').item.json.result || []; const icon = list.find(s => s.emoji === '‼') || list.find(s => s.emoji === '❗️'); if (icon) body.icon_custom_emoji_id = icon.custom_emoji_id; } catch (e) {} return JSON.stringify(body); })() }}",
+        "options": {}
+      },
+      "id": "f57c935d-7b91-4aa9-bcb7-304da80aaac7",
+      "name": "HTTP Request - สร้างห้อง Topic ใหม่",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        9712,
+        9600
+      ]
+    },
+    {
+      "parameters": {
+        "authentication": "serviceAccount",
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "https://docs.google.com/spreadsheets/d/<GOOGLE_SHEET_ID>/edit?usp=sharing",
+          "mode": "url"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Dispatch_data",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "timestamp": "={{ $now.format('yyyy-MM-dd HH:mm:ss') }}",
+            "ticket_status": "OPEN",
+            "chat_id": "={{ $('Code - เตรียมข้อมูลจากฟอร์ม').item.json.messagechatid }}",
+            "chat_title": "={{ $('Code - เตรียมข้อมูลจากฟอร์ม').item.json.messagechattitle }}",
+            "message_id": "={{ $('Code - เตรียมข้อมูลจากฟอร์ม').item.json.message_id }}",
+            "topic_id": "={{ $('HTTP Request - สร้างห้อง Topic ใหม่').item.json.result.message_thread_id }}",
+            "messageLink": "=https://t.me/c/{{ $('Code - เตรียมข้อมูลจากฟอร์ม').item.json.messagechatid.toString().replace('-100', '') }}/{{ $('HTTP Request - สร้างห้อง Topic ใหม่').item.json.result.message_thread_id }}",
+            "start_date": "={{ $('Code - เตรียมข้อมูลจากฟอร์ม').item.json.start_date }}",
+            "end_date": "={{ $('Code - เตรียมข้อมูลจากฟอร์ม').item.json.end_date }}",
+            "project": "={{ $('Code - เตรียมข้อมูลจากฟอร์ม').item.json.project }}",
+            "task_name": "={{ $('Code - เตรียมข้อมูลจากฟอร์ม').item.json.task_name }}",
+            "requester_id": "={{ $('Code - เตรียมข้อมูลจากฟอร์ม').item.json.messagefromid }}",
+            "requester_name": "={{ $('Code - เตรียมข้อมูลจากฟอร์ม').item.json.first_name }}",
+            "requester_username": "={{ $('Code - เตรียมข้อมูลจากฟอร์ม').item.json.username }}",
+            "detail": "={{ $('Code - เตรียมข้อมูลจากฟอร์ม').item.json.detail }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "timestamp",
+              "displayName": "timestamp",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "ticket_status",
+              "displayName": "ticket_status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "chat_id",
+              "displayName": "chat_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "chat_title",
+              "displayName": "chat_title",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "message_id",
+              "displayName": "message_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "topic_id",
+              "displayName": "topic_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "messageLink",
+              "displayName": "messageLink",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "start_date",
+              "displayName": "start_date",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "end_date",
+              "displayName": "end_date",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "project",
+              "displayName": "project",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "task_name",
+              "displayName": "task_name",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "requester_id",
+              "displayName": "requester_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "requester_name",
+              "displayName": "requester_name",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "requester_username",
+              "displayName": "requester_username",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "detail",
+              "displayName": "detail",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "ticket_inprogress_time",
+              "displayName": "ticket_inprogress_time",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "ticket_inprogress_userid",
+              "displayName": "ticket_inprogress_userid",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "ticket_inprogress_user",
+              "displayName": "ticket_inprogress_user",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "ticket_complete_time",
+              "displayName": "ticket_complete_time",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "ticket_complete_userid",
+              "displayName": "ticket_complete_userid",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "ticket_complete_user",
+              "displayName": "ticket_complete_user",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "ticket_complete_message",
+              "displayName": "ticket_complete_message",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "topic_closed_time",
+              "displayName": "topic_closed_time",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "last_reminder_date",
+              "displayName": "last_reminder_date",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "developer",
+              "displayName": "developer",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "ticket_success_time",
+              "displayName": "ticket_success_time",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "ticket_success_user",
+              "displayName": "ticket_success_user",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "ticket_success_userid",
+              "displayName": "ticket_success_userid",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "id": "88c4d9d0-39f1-47c2-ba1a-fa0a7a5d5504",
+      "name": "Google Sheets - บันทึกงานใหม่",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        9968,
+        9600
+      ]
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $('Code - เตรียมข้อมูลจากฟอร์ม').item.json.messagechatid }}",
+        "text": "=📌 <b>งานใหม่ [{{ $('Code - เตรียมข้อมูลจากฟอร์ม').item.json.project }}]</b>\nชื่องาน: {{ $('Code - เตรียมข้อมูลจากฟอร์ม').item.json.task_name_html }}\n\n📅 เริ่มพัฒนา: {{ $('Code - เตรียมข้อมูลจากฟอร์ม').item.json.start_date_th }}\n🏁 สิ้นสุด: {{ $('Code - เตรียมข้อมูลจากฟอร์ม').item.json.end_date_th }}\n\nรายละเอียด:\n{{ $('Code - เตรียมข้อมูลจากฟอร์ม').item.json.detail_html || '-' }}\n\nผู้พัฒนา: <a href=\"tg://user?id={{ $('Code - เตรียมข้อมูลจากฟอร์ม').item.json.messagefromid }}\">{{ $('Code - เตรียมข้อมูลจากฟอร์ม').item.json.first_name_html }}</a>\n\n💬 พิมพ์ในห้องนี้เพื่ออัปเดตงาน | ผู้พัฒนาพิมพ์ #success เมื่อพัฒนาเสร็จ | ผู้ตรวจรับพิมพ์ #fix เพื่อปิดงาน",
+        "additionalFields": {
+          "appendAttribution": false,
+          "parse_mode": "HTML",
+          "message_thread_id": "={{ $('HTTP Request - สร้างห้อง Topic ใหม่').item.json.result.message_thread_id }}"
+        }
+      },
+      "id": "51daa0b4-6177-4277-872d-99c145cf1431",
+      "name": "Telegram - ส่งรายละเอียดงานใน Topic",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        10224,
+        9600
+      ]
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $('Code - เตรียมข้อมูลจากฟอร์ม').item.json.messagechatid }}",
+        "text": "=สร้างห้องงาน [{{ $('Code - เตรียมข้อมูลจากฟอร์ม').item.json.project }}] เรียบร้อยแล้ว ✅\n\n👉 เข้าห้อง: https://t.me/c/{{ $('Code - เตรียมข้อมูลจากฟอร์ม').item.json.messagechatid.toString().replace('-100', '') }}/{{ $('HTTP Request - สร้างห้อง Topic ใหม่').item.json.result.message_thread_id }}",
+        "additionalFields": {
+          "appendAttribution": false,
+          "parse_mode": "HTML",
+          "reply_to_message_id": "={{ $('Code - เตรียมข้อมูลจากฟอร์ม').item.json.message_id }}",
+          "message_thread_id": "={{ $('Code - เตรียมข้อมูลจากฟอร์ม').first().json.reply_thread_id }}"
+        }
+      },
+      "id": "fcaf72a8-333c-4534-977a-a28d5a733669",
+      "name": "Telegram - ตอบกลับผู้พัฒนา (Reply)",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        10496,
+        9600
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "{\n  \"status\": \"success\"\n}",
+        "options": {
+          "responseHeaders": {
+            "entries": [
+              {
+                "name": "Access-Control-Allow-Origin",
+                "value": "*"
+              },
+              {
+                "name": "Access-Control-Allow-Headers",
+                "value": "Content-Type, Authorization, X-Requested-With"
+              },
+              {
+                "name": "Access-Control-Allow-Methods",
+                "value": "GET, POST, OPTIONS"
+              }
+            ]
+          }
+        }
+      },
+      "id": "8c15996a-85d6-4402-a7ad-747d22ef7550",
+      "name": "Respond หลังจากส่งฟอร์มสำเร็จ",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        10752,
+        9600
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "boolean": [
+            {
+              "value1": "={{ $json.message.from.is_bot }}"
+            }
+          ],
+          "string": [
+            {
+              "value1": "={{ $json.message.message_thread_id || '' }}",
+              "operation": "isNotEmpty"
+            },
+            {
+              "value1": "={{ ($json.message.forum_topic_closed || $json.message.forum_topic_reopened || $json.message.forum_topic_edited || $json.message.forum_topic_created) ? 'svc' : '' }}",
+              "operation": "isEmpty"
+            }
+          ]
+        }
+      },
+      "id": "dda489d4-3ccf-4531-bd67-ae791ef0e4d8",
+      "name": "Filter Topic Messages",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 1,
+      "position": [
+        8432,
+        9008
+      ]
+    },
+    {
+      "parameters": {
+        "authentication": "serviceAccount",
+        "documentId": {
+          "__rl": true,
+          "value": "https://docs.google.com/spreadsheets/d/<GOOGLE_SHEET_ID>/edit?usp=sharing",
+          "mode": "url"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Dispatch_data",
+          "mode": "name"
+        },
+        "filtersUI": {
+          "values": [
+            {
+              "lookupColumn": "topic_id",
+              "lookupValue": "={{ $json.message.message_thread_id }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "ed51c6ab-9aba-4a33-8f27-940665dc2b95",
+      "name": "Google Sheets - Read Task",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        8704,
+        9008
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "string": [
+            {
+              "value1": "={{ $('Telegram Trigger (#งาน)').item.json.message.text || '' }}",
+              "operation": "regex",
+              "value2": "/#(fix|success)/i"
+            }
+          ]
+        }
+      },
+      "id": "244b0a88-b101-47c9-ac1a-4aa51ed54bef",
+      "name": "Check Action Type (#fix)",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 1,
+      "position": [
+        8960,
+        9008
+      ]
+    },
+    {
+      "parameters": {
+        "authentication": "serviceAccount",
+        "operation": "update",
+        "documentId": {
+          "__rl": true,
+          "value": "https://docs.google.com/spreadsheets/d/<GOOGLE_SHEET_ID>/edit?usp=sharing",
+          "mode": "url"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Dispatch_data",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "topic_id": "={{ $('Telegram Trigger (#งาน)').item.json.message.message_thread_id }}",
+            "ticket_complete_time": "={{ $now.format('yyyy-MM-dd HH:mm:ss') }}",
+            "ticket_complete_user": "={{ $('Telegram Trigger (#งาน)').item.json.message.from.first_name }}",
+            "ticket_complete_userid": "={{ $('Telegram Trigger (#งาน)').item.json.message.from.id }}",
+            "ticket_complete_message": "={{ $('Telegram Trigger (#งาน)').item.json.message.text }}",
+            "ticket_status": "COMPLETE"
+          },
+          "matchingColumns": [
+            "topic_id"
+          ],
+          "schema": [
+            {
+              "id": "topic_id",
+              "displayName": "topic_id",
+              "required": false,
+              "defaultMatch": true,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "id": "558812fd-c07a-475f-93a7-36a8d65a5f55",
+      "name": "Update Sheet (Complete)",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        9328,
+        9136
+      ]
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $('Telegram Trigger (#งาน)').item.json.message.chat.id }}",
+        "text": "=🎉 งาน [{{ $('Google Sheets - Read Task').item.json.project }}] {{ $('Google Sheets - Read Task').item.json.task_name }} ตรวจรับและปิดงานเรียบร้อยแล้ว\nผู้ตรวจรับ: <a href=\"tg://user?id={{ $('Telegram Trigger (#งาน)').item.json.message.from.id }}\">{{ $('Telegram Trigger (#งาน)').item.json.message.from.first_name }}</a> 🙏",
+        "additionalFields": {
+          "appendAttribution": false,
+          "parse_mode": "HTML",
+          "message_thread_id": "={{ $('Telegram Trigger (#งาน)').item.json.message.message_thread_id }}"
+        }
+      },
+      "id": "e3cd0ac6-00f3-4e36-bad3-187479dd7cd2",
+      "name": "Telegram - แจ้งปิดงาน",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        9552,
+        9136
+      ]
+    },
+    {
+      "parameters": {
+        "url": "https://api.telegram.org/bot<TELEGRAM_BOT_TOKEN>/getForumTopicIconStickers",
+        "options": {}
+      },
+      "id": "3141a443-d177-4bc8-bfa2-c99e40e1bbad",
+      "name": "HTTP Request - ดึงไอคอน Topic (เสร็จงาน)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        9760,
+        9136
+      ],
+      "continueOnFail": true
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.telegram.org/bot<TELEGRAM_BOT_TOKEN>/editForumTopic",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ (() => { const body = { chat_id: $('Telegram Trigger (#งาน)').item.json.message.chat.id, message_thread_id: $('Telegram Trigger (#งาน)').item.json.message.message_thread_id, name: `[${$('Google Sheets - Read Task').item.json.project}] ${($('Google Sheets - Read Task').item.json.task_name || '')}`.substring(0, 128) }; try { const list = $('HTTP Request - ดึงไอคอน Topic (เสร็จงาน)').item.json.result || []; const icon = list.find(s => s.emoji === '✅'); if (icon) body.icon_custom_emoji_id = icon.custom_emoji_id; } catch (e) {} return JSON.stringify(body); })() }}",
+        "options": {}
+      },
+      "id": "830d6908-13fa-4613-b784-7e8613c0b159",
+      "name": "Edit Topic Icon (✅)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        9984,
+        9136
+      ],
+      "continueOnFail": true
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "string": [
+            {
+              "value1": "={{ $json.ticket_inprogress_time || '' }}",
+              "operation": "isEmpty"
+            },
+            {
+              "value1": "={{ ($json.ticket_status || '').toString().toUpperCase() }}",
+              "operation": "notEqual",
+              "value2": "COMPLETE"
+            }
+          ]
+        }
+      },
+      "id": "fb05ca21-5da0-4d4f-ad14-df7fbfe542a4",
+      "name": "Is First Reply?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 1,
+      "position": [
+        9296,
+        9376
+      ]
+    },
+    {
+      "parameters": {
+        "authentication": "serviceAccount",
+        "operation": "update",
+        "documentId": {
+          "__rl": true,
+          "value": "https://docs.google.com/spreadsheets/d/<GOOGLE_SHEET_ID>/edit?usp=sharing",
+          "mode": "url"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Dispatch_data",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "topic_id": "={{ $('Telegram Trigger (#งาน)').item.json.message.message_thread_id }}",
+            "ticket_inprogress_time": "={{ $now.format('yyyy-MM-dd HH:mm:ss') }}",
+            "ticket_inprogress_user": "={{ $('Telegram Trigger (#งาน)').item.json.message.from.first_name }}",
+            "ticket_inprogress_userid": "={{ $('Telegram Trigger (#งาน)').item.json.message.from.id }}",
+            "ticket_status": "In Progress"
+          },
+          "matchingColumns": [
+            "topic_id"
+          ],
+          "schema": [
+            {
+              "id": "topic_id",
+              "displayName": "topic_id",
+              "required": false,
+              "defaultMatch": true,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "id": "5344223c-fae1-4b99-ba14-c0b9a6369586",
+      "name": "Update Sheet (In Progress)",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        9536,
+        9360
+      ]
+    },
+    {
+      "parameters": {
+        "url": "https://api.telegram.org/bot<TELEGRAM_BOT_TOKEN>/getForumTopicIconStickers",
+        "options": {}
+      },
+      "id": "eb95fd36-90cc-4357-9589-b525e6028097",
+      "name": "HTTP Request - ดึงไอคอน Topic (กำลังดำเนินการ)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        9776,
+        9360
+      ],
+      "continueOnFail": true
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.telegram.org/bot<TELEGRAM_BOT_TOKEN>/editForumTopic",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ (() => { const body = { chat_id: $('Telegram Trigger (#งาน)').item.json.message.chat.id, message_thread_id: $('Telegram Trigger (#งาน)').item.json.message.message_thread_id, name: `[${$('Google Sheets - Read Task').item.json.project}] ${($('Google Sheets - Read Task').item.json.task_name || '')}`.substring(0, 128) }; try { const list = $('HTTP Request - ดึงไอคอน Topic (กำลังดำเนินการ)').item.json.result || []; const icon = list.find(s => s.emoji === '✍') || list.find(s => s.emoji === '✍️'); if (icon) body.icon_custom_emoji_id = icon.custom_emoji_id; } catch (e) {} return JSON.stringify(body); })() }}",
+        "options": {}
+      },
+      "id": "7e869e60-232d-4bff-9744-1dafbe17a6e1",
+      "name": "Edit Topic Icon (✍️)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        10016,
+        9360
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "string": [
+            {
+              "value1": "={{ $json.message.forum_topic_closed ? 'closed' : '' }}",
+              "value2": "closed"
+            }
+          ]
+        }
+      },
+      "id": "edd4cba7-ec41-4a1f-bd8a-34b8168e9c65",
+      "name": "IF - ตรวจจับปิด Topic",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 1,
+      "position": [
+        8416,
+        9360
+      ]
+    },
+    {
+      "parameters": {
+        "authentication": "serviceAccount",
+        "operation": "update",
+        "documentId": {
+          "__rl": true,
+          "value": "https://docs.google.com/spreadsheets/d/<GOOGLE_SHEET_ID>/edit?usp=sharing",
+          "mode": "url"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Dispatch_data",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "topic_id": "={{ $json.message.message_thread_id }}",
+            "topic_closed_time": "={{ $now.format('dd/MM/yyyy HH:mm:ss') }}"
+          },
+          "matchingColumns": [
+            "topic_id"
+          ],
+          "schema": [
+            {
+              "id": "topic_id",
+              "displayName": "topic_id",
+              "required": false,
+              "defaultMatch": true,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "id": "82c84dac-7be8-4cd0-a4b4-4769dfa3f900",
+      "name": "Google Sheets - บันทึกวันที่ปิดห้อง",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        8688,
+        9344
+      ]
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "0 9 * * *"
+            }
+          ]
+        }
+      },
+      "id": "547a7ba7-13ab-4dd1-9cde-832a1c619ba7",
+      "name": "Schedule Trigger - เตือนงาน 9 โมง",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        8112,
+        9824
+      ]
+    },
+    {
+      "parameters": {
+        "authentication": "serviceAccount",
+        "documentId": {
+          "__rl": true,
+          "value": "https://docs.google.com/spreadsheets/d/<GOOGLE_SHEET_ID>/edit?usp=sharing",
+          "mode": "url"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Dispatch_data",
+          "mode": "name"
+        },
+        "options": {}
+      },
+      "id": "99b8fedc-76e6-4696-8ef2-12a18466398c",
+      "name": "Google Sheets - อ่านงานทั้งหมด",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        8368,
+        9824
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "\nfunction parseDate(str) {\n  if (!str) return null;\n  str = str.toString().trim();\n  let m = str.match(/^(\\d{4})-(\\d{1,2})-(\\d{1,2})/);\n  if (m) return new Date(+m[1], +m[2] - 1, +m[3]);\n  m = str.match(/^(\\d{1,2})\\/(\\d{1,2})\\/(\\d{4})/);\n  if (m) return new Date(+m[3], +m[2] - 1, +m[1]);\n  m = str.match(/^(\\d{1,2})-(\\d{1,2})-(\\d{4})/);\n  if (m) return new Date(+m[3], +m[2] - 1, +m[1]);\n  const d = new Date(str);\n  return isNaN(d.getTime()) ? null : d;\n}\nconst dayKey = d => `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;\nconst now = new Date();\nconst today = new Date(now.getFullYear(), now.getMonth(), now.getDate());\nconst todayKey = dayKey(today);\n\nreturn items.filter(item => {\n  const j = item.json;\n  if (!j.topic_id) return false;\n  if ((j.ticket_status || '').toString().toUpperCase() === 'COMPLETE') return false;\n  if (j.topic_closed_time) return false;\n  const end = parseDate(j.end_date);\n  if (!end || end > today) return false;\n  if (j.last_reminder_date) {\n    const lr = parseDate(j.last_reminder_date);\n    if (lr && dayKey(lr) === todayKey) return false;\n  }\n  return true;\n}).map(item => {\n  const j = item.json;\n  const end = parseDate(j.end_date);\n  const diff = Math.round((today - new Date(end.getFullYear(), end.getMonth(), end.getDate())) / 86400000);\n  return { json: { ...j,\n    __label: diff === 0 ? 'ครบกำหนดวันนี้' : `เลยกำหนดมาแล้ว ${diff} วัน`,\n    __notify_id: j.ticket_inprogress_userid || j.requester_id,\n    __notify_name: j.ticket_inprogress_user || j.requester_name } };\n});\n"
+      },
+      "id": "2f01b54c-3335-46ea-9931-9117ab279ce3",
+      "name": "Code - กรองงานครบกำหนด",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        8640,
+        9824
+      ]
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $json.chat_id }}",
+        "text": "=⏰ แจ้งเตือน: งาน [{{ $json.project }}] {{ $json.task_name }}\n{{ $json.__label }} (กำหนดส่ง {{ $json.end_date }}) และยังไม่ได้ปิดงาน\n\n<a href=\"tg://user?id={{ $json.__notify_id }}\">@{{ $json.__notify_name }}</a> รบกวนอัปเดตสถานะหรือพิมพ์ #success เมื่อพัฒนาเสร็จครับ 🙏",
+        "additionalFields": {
+          "appendAttribution": false,
+          "parse_mode": "HTML",
+          "message_thread_id": "={{ $json.topic_id }}"
+        }
+      },
+      "id": "5384bd1d-9316-4b65-a45e-266a37db46dc",
+      "name": "Telegram - เตือนงานใน Topic",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        8896,
+        9824
+      ]
+    },
+    {
+      "parameters": {
+        "authentication": "serviceAccount",
+        "operation": "update",
+        "documentId": {
+          "__rl": true,
+          "value": "https://docs.google.com/spreadsheets/d/<GOOGLE_SHEET_ID>/edit?usp=sharing",
+          "mode": "url"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Dispatch_data",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "topic_id": "={{ $('Code - กรองงานครบกำหนด').item.json.topic_id }}",
+            "last_reminder_date": "={{ $now.format('dd/MM/yyyy HH:mm:ss') }}"
+          },
+          "matchingColumns": [
+            "topic_id"
+          ],
+          "schema": [
+            {
+              "id": "topic_id",
+              "displayName": "topic_id",
+              "required": false,
+              "defaultMatch": true,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "id": "939d5f8e-a14f-4f8a-9384-9f26825a9755",
+      "name": "Google Sheets - บันทึกแจ้งเตือนแล้ว",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        9152,
+        9824
+      ]
+    },
+    {
+      "parameters": {
+        "authentication": "serviceAccount",
+        "documentId": {
+          "__rl": true,
+          "value": "https://docs.google.com/spreadsheets/d/<GOOGLE_SHEET_ID>/edit?usp=sharing",
+          "mode": "url"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "AllowedRooms",
+          "mode": "name"
+        },
+        "options": {}
+      },
+      "id": "bb8c7dd0-202a-4abd-b2e7-758360adbd67",
+      "name": "Google Sheets - อ่านห้องที่อนุญาต (AllowedRooms)",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        8704,
+        8704
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "\nconst cmd = $('Code - ตรวจคำสั่ง # และแยกข้อมูล').first().json;\nconst rows = $input.all().map(i => i.json);\nconst s = v => String(v == null ? '' : v).trim();\n\nconst ok = rows.some(r =>\n  s(r.topic_id) !== '' &&\n  s(r.topic_id) === s(cmd.reply_thread_id) &&\n  (s(r.chat_id) === '' || s(r.chat_id) === s(cmd.chat_id))   // chat_id ใน sheet เป็นตัวเลือก\n);\n\nreturn ok ? [{ json: cmd }] : [];\n"
+      },
+      "id": "3e3cdb79-2353-4494-b72b-26e324e2a649",
+      "name": "Code - ตรวจสิทธิ์ห้อง",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        8960,
+        8704
+      ]
+    },
+    {
+      "parameters": {
+        "authentication": "serviceAccount",
+        "documentId": {
+          "__rl": true,
+          "value": "https://docs.google.com/spreadsheets/d/<GOOGLE_SHEET_ID>/edit?usp=sharing",
+          "mode": "url"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Developers",
+          "mode": "name"
+        },
+        "options": {}
+      },
+      "id": "291804b8-d36a-4161-8a67-3ab20391709e",
+      "name": "Google Sheets - อ่าน Developers",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        9328,
+        8896
+      ],
+      "alwaysOutputData": true,
+      "continueOnFail": true
+    },
+    {
+      "parameters": {
+        "jsCode": "const msg = $('Telegram Trigger (#งาน)').first().json.message;\nconst fromId = String(msg.from.id);\nconst devs = $input.all().map(i => i.json).filter(r => r.user_id);\n\nconst isDeveloper = devs.some(d =>\n  String(d.user_id).trim() === fromId &&\n  !(d.active === false || String(d.active).trim().toUpperCase() === 'FALSE')\n);\n\n// pairedItem ช่วยให้ node ถัดไปที่ใช้ $('...').item ยังอ้างอิงได้ แม้ชีต Developers มีหลายแถว\nreturn [{ json: { isDeveloper, from_id: fromId }, pairedItem: { item: 0 } }];\n"
+      },
+      "id": "e554ae2b-1bae-4739-ac44-3989cb19dfcb",
+      "name": "Code - เช็คว่าเป็นผู้พัฒนา",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        9536,
+        8896
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "boolean": [
+            {
+              "value1": "={{ $json.isDeveloper }}",
+              "value2": true
+            }
+          ]
+        }
+      },
+      "id": "de23e9f6-fb1d-43de-b03c-0ae5113fb1e6",
+      "name": "IF - เป็นผู้พัฒนาไหม",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 1,
+      "position": [
+        9744,
+        8896
+      ]
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $('Telegram Trigger (#งาน)').item.json.message.chat.id }}",
+        "text": "=✅ <b>ส่งงานแล้ว</b> [{{ $('Google Sheets - Read Task').item.json.project }}] {{ $('Google Sheets - Read Task').item.json.task_name }}\nผู้พัฒนา: {{ $('Telegram Trigger (#งาน)').item.json.message.from.first_name }}\n\nคุณ <a href=\"tg://user?id={{ $('Google Sheets - Read Task').item.json.requester_id }}\">{{ $('Google Sheets - Read Task').item.json.requester_name }}</a> รบกวนตรวจรับงาน แล้วพิมพ์ #fix ในห้องนี้เพื่อปิดงานครับ 🙏",
+        "additionalFields": {
+          "appendAttribution": false,
+          "parse_mode": "HTML",
+          "message_thread_id": "={{ $('Telegram Trigger (#งาน)').item.json.message.message_thread_id }}"
+        }
+      },
+      "id": "f55950f2-323a-48b0-9eaf-34d53b2a14f9",
+      "name": "Telegram - แท็กผู้ตรวจรับ (#success)",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        10400,
+        8704
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.telegram.org/bot<TELEGRAM_BOT_TOKEN>/closeForumTopic",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ chat_id: $('Telegram Trigger (#งาน)').item.json.message.chat.id, message_thread_id: $('Telegram Trigger (#งาน)').item.json.message.message_thread_id }) }}",
+        "options": {}
+      },
+      "id": "0dc0e929-8e17-4bb2-939e-65b0fb6cc1ad",
+      "name": "Close Topic (closeForumTopic)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        10208,
+        9136
+      ],
+      "continueOnFail": true
+    },
+    {
+      "parameters": {
+        "path": "dispatch-dashboard-v1",
+        "responseMode": "responseNode",
+        "options": {
+          "allowedOrigins": "*"
+        }
+      },
+      "id": "5b4c51b0-606f-483c-b109-7e9427d18938",
+      "name": "Webhook (เปิดหน้า Dashboard)",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 1,
+      "position": [
+        8096,
+        10048
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "text",
+        "responseBody": "={{ $json.html }}",
+        "options": {}
+      },
+      "id": "3a7c4324-d9d3-4875-a144-3f1d675f3a7e",
+      "name": "Respond Dashboard",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        8608,
+        10048
+      ]
+    },
+    {
+      "parameters": {
+        "path": "dispatch-dashboard-data-v1",
+        "responseMode": "responseNode",
+        "options": {
+          "allowedOrigins": "*"
+        }
+      },
+      "id": "aa0cbff6-831f-4e81-acce-3ac3aac48ef2",
+      "name": "Webhook (ข้อมูล Dashboard)",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 1,
+      "position": [
+        8928,
+        10048
+      ]
+    },
+    {
+      "parameters": {
+        "authentication": "serviceAccount",
+        "documentId": {
+          "__rl": true,
+          "value": "https://docs.google.com/spreadsheets/d/<GOOGLE_SHEET_ID>/edit?usp=sharing",
+          "mode": "url"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Dispatch_data",
+          "mode": "name"
+        },
+        "options": {}
+      },
+      "id": "24beb302-106e-4fcf-bc1a-1184089a68c1",
+      "name": "Google Sheets - อ่านงานสำหรับ Dashboard",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        9184,
+        10048
+      ],
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "jsCode": "const KEEP = ['ticket_status','topic_id','messageLink','start_date','end_date','project','task_name','requester_name','detail','ticket_inprogress_user','ticket_complete_time','topic_closed_time','developer','ticket_success_time','ticket_success_user','ticket_success_userid'];\nconst rows = $input.all()\n  .map(i => i.json)\n  .filter(r => r && r.topic_id)\n  .map(r => { const o = {}; KEEP.forEach(k => { o[k] = r[k] == null ? '' : r[k]; }); return o; });\nreturn [{ json: { rows } }];\n"
+      },
+      "id": "17cbf806-5fed-49fd-b459-3bb7a8aa3fcf",
+      "name": "Code - เตรียมข้อมูล Dashboard",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        9440,
+        10048
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ $json }}",
+        "options": {
+          "responseHeaders": {
+            "entries": [
+              {
+                "name": "Access-Control-Allow-Origin",
+                "value": "*"
+              },
+              {
+                "name": "Access-Control-Allow-Headers",
+                "value": "Content-Type, Authorization, X-Requested-With"
+              },
+              {
+                "name": "Access-Control-Allow-Methods",
+                "value": "GET, POST, OPTIONS"
+              }
+            ]
+          }
+        }
+      },
+      "id": "0531124b-9889-48dd-8d3a-3c21ba81b833",
+      "name": "Respond ข้อมูล Dashboard",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        9696,
+        10048
+      ]
+    },
+    {
+      "parameters": {
+        "authentication": "serviceAccount",
+        "operation": "update",
+        "documentId": {
+          "__rl": true,
+          "value": "https://docs.google.com/spreadsheets/d/<GOOGLE_SHEET_ID>/edit?usp=sharing",
+          "mode": "url"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Dispatch_data",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "topic_id": "={{ $('Telegram Trigger (#งาน)').item.json.message.message_thread_id }}",
+            "developer": "={{ $('Telegram Trigger (#งาน)').item.json.message.from.username ? '@' + $('Telegram Trigger (#งาน)').item.json.message.from.username : $('Telegram Trigger (#งาน)').item.json.message.from.first_name }}",
+            "ticket_success_time": "={{ $now.format('yyyy-MM-dd HH:mm:ss') }}",
+            "ticket_success_user": "={{ $('Telegram Trigger (#งาน)').item.json.message.from.first_name }}",
+            "ticket_success_userid": "={{ $('Telegram Trigger (#งาน)').item.json.message.from.id }}"
+          },
+          "matchingColumns": [
+            "topic_id"
+          ],
+          "schema": [
+            {
+              "id": "topic_id",
+              "displayName": "topic_id",
+              "required": false,
+              "defaultMatch": true,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "id": "5b3f83ec-6625-4a37-bb69-086eb667e5a3",
+      "name": "Update Sheet (Developer Success)",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        10208,
+        8704
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "string": [
+            {
+              "value1": "={{ $('Telegram Trigger (#งาน)').item.json.message.text || '' }}",
+              "operation": "regex",
+              "value2": "/#success/i"
+            }
+          ]
+        }
+      },
+      "id": "45d8b09f-805d-43a2-9c85-d60ea1106cca",
+      "name": "IF - ผู้พัฒนาพิมพ์ #success",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 1,
+      "position": [
+        9936,
+        8720
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "string": [
+            {
+              "value1": "={{ $('Telegram Trigger (#งาน)').item.json.message.text || '' }}",
+              "operation": "regex",
+              "value2": "/#success/i"
+            }
+          ]
+        }
+      },
+      "id": "b28fa231-78ee-4d6c-94ef-4af0f83ea466",
+      "name": "IF - ผู้ตรวจพิมพ์ #success",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 1,
+      "position": [
+        9952,
+        8912
+      ]
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $('Telegram Trigger (#งาน)').item.json.message.chat.id }}",
+        "text": "=ผู้พัฒนาปิดงานเองไม่ได้ครับ 🙅\nเมื่อพัฒนาเสร็จให้พิมพ์ #success แล้วรอผู้ตรวจรับพิมพ์ #fix เพื่อปิดงานครับ",
+        "additionalFields": {
+          "appendAttribution": false,
+          "reply_to_message_id": "={{ $('Telegram Trigger (#งาน)').item.json.message.message_id }}",
+          "message_thread_id": "={{ $('Telegram Trigger (#งาน)').item.json.message.message_thread_id }}"
+        }
+      },
+      "id": "1199231f-8b9b-4190-90c7-3370b6703ba7",
+      "name": "Telegram - ผู้พัฒนาใช้ #fix ไม่ได้",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        10448,
+        8864
+      ]
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $('Telegram Trigger (#งาน)').item.json.message.chat.id }}",
+        "text": "=คำสั่ง #success ใช้ได้เฉพาะผู้พัฒนาครับ 🙅\nถ้าตรวจรับงานแล้วให้พิมพ์ #fix เพื่อปิดงานครับ",
+        "additionalFields": {
+          "appendAttribution": false,
+          "reply_to_message_id": "={{ $('Telegram Trigger (#งาน)').item.json.message.message_id }}",
+          "message_thread_id": "={{ $('Telegram Trigger (#งาน)').item.json.message.message_thread_id }}"
+        }
+      },
+      "id": "acc6a4b4-2d78-4bd9-a759-4164f5aad4e1",
+      "name": "Telegram - #success เฉพาะผู้พัฒนา",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        10144,
+        8896
+      ]
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "dispatch-summary-send-v1",
+        "responseMode": "responseNode",
+        "options": {
+          "allowedOrigins": "*"
+        }
+      },
+      "id": "691e8460-5446-423a-b9f5-d86a0a155cd1",
+      "name": "Webhook (ส่งสรุปผู้พัฒนา)",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 1,
+      "position": [
+        8096,
+        10272
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "\nconst b = $input.first().json.body || {};\nconst esc = s => String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');\nconst num = v => (Number.isFinite(+v) ? +v : 0);\nconst rows = (Array.isArray(b.rows) ? b.rows : []).slice(0, 40);\nif (!rows.length) throw new Error('ไม่มีข้อมูลสรุป');\nconst fd = s => { const m = String(s || '').match(/^(\\d{4})-(\\d{2})-(\\d{2})$/); return m ? `${m[3]}/${m[2]}/${m[1]}` : ''; };\nconst from = fd(b.from), to = fd(b.to);\nconst period = (from || to) ? `${from || 'เริ่มต้น'} - ${to || 'ปัจจุบัน'}` : 'ทั้งหมด';\nconst stamp = new Date().toLocaleString('en-GB', { timeZone: 'Asia/Bangkok', hour12: false });\n\nlet msg = `📊 <b>สรุปผลงานรายผู้พัฒนา</b>\\n`;\nmsg += `ช่วงวันที่เริ่มพัฒนา: ${esc(period)}\\n`;\nmsg += `ผู้พัฒนา: ${b.dev ? esc(String(b.dev).slice(0, 80)) : 'ทั้งหมด'}\\n\\n`;\nrows.forEach(r => {\n  const late = num(r.late) ? ` (เลยกำหนด ${num(r.late)})` : '';\n  msg += `• <b>${esc(String(r.name).slice(0, 80))}</b>\\n`;\n  msg += `   ส่งงาน ${num(r.sent)} (ตรวจรับแล้ว ${num(r.closed)} | รอตรวจรับ ${num(r.wait)}) | ยังไม่เสร็จ ${num(r.todo)}${late}\\n`;\n});\nconst t = b.totals || {};\nmsg += `\\n<b>รวม</b>: ส่งงาน ${num(t.sent)} | ตรวจรับแล้ว ${num(t.ok)} | รอตรวจรับ ${num(t.wait)} | ยังไม่เสร็จ ${num(t.todo)} | เลยกำหนด ${num(t.late)}\\n`;\nmsg += `🕒 ${stamp}`;\nreturn [{ json: { __msg: msg } }];\n"
+      },
+      "id": "0f751b88-88a7-4ec5-9f75-5cff49e73c38",
+      "name": "Code - สร้างข้อความสรุปผู้พัฒนา",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        8352,
+        10272
+      ]
+    },
+    {
+      "parameters": {
+        "chatId": "<NOTIFY_CHAT_ID>",
+        "text": "={{ $json.__msg }}",
+        "additionalFields": {
+          "appendAttribution": false,
+          "parse_mode": "HTML",
+          "message_thread_id": "<NOTIFY_THREAD_ID>"
+        }
+      },
+      "id": "49d560b4-2ae6-4daf-8224-17b9bbe8b780",
+      "name": "Telegram - ส่งสรุปผู้พัฒนา",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        8608,
+        10272
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "{\n  \"status\": \"success\"\n}",
+        "options": {
+          "responseHeaders": {
+            "entries": [
+              {
+                "name": "Access-Control-Allow-Origin",
+                "value": "*"
+              },
+              {
+                "name": "Access-Control-Allow-Headers",
+                "value": "Content-Type, Authorization, X-Requested-With"
+              },
+              {
+                "name": "Access-Control-Allow-Methods",
+                "value": "GET, POST, OPTIONS"
+              }
+            ]
+          }
+        }
+      },
+      "id": "a6a4da88-0301-4ac1-a2c3-73600ac20c99",
+      "name": "Respond ส่งสรุปสำเร็จ",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        8864,
+        10272
+      ]
+    },
+    {
+      "parameters": {
+        "html": "<!DOCTYPE html>\n<html lang=\"th\">\n<head>\n<meta charset=\"UTF-8\">\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1.0\">\n<title>Dashboard Overview</title>\n<link rel=\"preconnect\" href=\"https://fonts.googleapis.com\">\n<link href=\"https://fonts.googleapis.com/css2?family=Noto+Sans+Thai:wght@400;500;600;700;800&display=swap\" rel=\"stylesheet\">\n<style>\n  :root{\n    --bg:#F1F5F9; --card:#FFFFFF; --ink:#1E293B; --soft:#64748B; --line:#E2E8F0;\n    --navy:#1E293B; --primary:#6366F1; --primary-soft:#E0E7FF;\n    --blue:#3B82F6; --green:#10B981; --amber:#F59E0B; --red:#EF4444; --purple:#8B5CF6;\n    --c-open:#FACC15; --c-prog:#3B82F6; --c-review:#A855F7; --c-done:#22C55E;\n  }\n  *{ box-sizing:border-box; }\n  html{ -webkit-text-size-adjust:100%; }\n  body{ margin:0; background:var(--bg); font-family:'Noto Sans Thai',system-ui,sans-serif; color:var(--ink); font-size:14px; }\n  .hidden{ display:none !important; }\n  a{ color:var(--primary); font-weight:600; text-decoration:none; } a:hover{ text-decoration:underline; }\n\n  /* จอใหญ่/ซูมออก: ขยายทั้งหน้าตามความกว้างจริงของจอ */\n  @media (min-width:1700px){ body{ zoom:1.15; } }\n  @media (min-width:2100px){ body{ zoom:1.35; } }\n  @media (min-width:2600px){ body{ zoom:1.7; } }\n  @media (min-width:3200px){ body{ zoom:2.1; } }\n  @media (min-width:4000px){ body{ zoom:2.8; } }\n\n  .app{ display:grid; grid-template-columns:280px minmax(0,1fr); min-height:100vh; }\n\n  /* ===== แถบซ้าย (ตัวกรอง) ===== */\n  .side{ background:#fff; border-right:1px solid var(--line); position:sticky; top:0; height:100vh; overflow-y:auto; display:flex; flex-direction:column; }\n  .brand{ background:var(--navy); color:#fff; padding:16px 18px; font-weight:700; font-size:16px; display:flex; align-items:center; gap:10px; }\n  .brand svg{ width:18px; height:18px; flex:0 0 auto; }\n  .side-body{ padding:14px; display:flex; flex-direction:column; gap:14px; }\n  .btn-primary{ width:100%; background:linear-gradient(135deg,#7C6CF0,#6366F1); color:#fff; border:none; border-radius:8px; padding:10px 14px; font-weight:600; cursor:pointer; font-family:inherit; font-size:13px; }\n  .btn-primary:hover{ filter:brightness(1.08); }\n  .btn-ghost{ background:#fff; border:1px solid var(--line); color:var(--ink); border-radius:8px; padding:8px 14px; cursor:pointer; font-family:inherit; font-size:13px; font-weight:500; }\n  .btn-ghost:hover{ background:#F8FAFC; border-color:#CBD5E1; }\n  .btn-solid{ background:var(--navy); color:#fff; border:1px solid var(--navy); border-radius:8px; padding:10px 20px; cursor:pointer; font-family:inherit; font-weight:600; }\n  .btn-solid:hover{ background:var(--primary); border-color:var(--primary); }\n  .btn-solid:disabled, .btn-ghost:disabled{ opacity:.6; cursor:default; }\n  .side-title{ font-size:11px; font-weight:700; color:var(--soft); letter-spacing:.04em; margin:0 0 2px; }\n  .filters-top{ display:flex; gap:8px; align-items:flex-end; flex-direction:column; align-items:stretch; }\n  .only-mobile{ display:none; }\n  .filters-body{ display:flex; flex-direction:column; gap:12px; }\n  .f label{ display:block; font-size:11.5px; font-weight:600; color:var(--soft); margin-bottom:4px; }\n  .f input, .f select{ width:100%; font-family:inherit; font-size:13.5px; color:var(--ink); background:#fff; border:1px solid var(--line); border-radius:8px; padding:8px 10px; outline:none; }\n  .f input:focus, .f select:focus{ border-color:var(--primary); box-shadow:0 0 0 3px rgba(99,102,241,.12); }\n  .chk{ display:flex; align-items:center; gap:7px; cursor:pointer; user-select:none; font-size:13px; }\n  .filters-actions{ display:flex; flex-direction:column; gap:10px; }\n  .count-info{ font-size:12.5px; color:var(--soft); padding-top:10px; border-top:1px dashed var(--line); }\n\n  /* ===== เนื้อหาหลัก ===== */\n  .main{ padding:18px 28px 56px; min-width:0; max-width:1500px; width:100%; margin:0 auto; }\n  .head{ display:flex; justify-content:space-between; align-items:center; gap:12px; flex-wrap:wrap; margin-bottom:16px; }\n  .head-l{ display:flex; align-items:center; gap:12px; }\n  .head-chip{ width:44px; height:44px; border-radius:12px; background:#E0E7FF; color:#4F46E5; display:flex; align-items:center; justify-content:center; }\n  .head-chip svg{ width:22px; height:22px; }\n  .head h1{ margin:0; font-size:20px; font-weight:700; }\n  .head .sub{ font-size:12px; color:var(--soft); margin-top:1px; }\n  .stamp{ margin:0 0 16px; padding:12px 16px; border-radius:10px; font-weight:600; border:1px solid #FCA5A5; background:#FEF2F2; color:#B91C1C; }\n\n  .card{ background:var(--card); border-radius:14px; box-shadow:0 1px 3px rgba(15,23,42,.07), 0 1px 2px rgba(15,23,42,.04); padding:18px 20px; min-width:0; }\n  .ct{ font-size:16.5px; font-weight:700; margin:0 0 16px; display:flex; align-items:center; gap:10px; flex-wrap:wrap; }\n  .ct .ico{ width:30px; height:30px; border-radius:9px; background:var(--primary-soft); color:var(--primary); display:inline-flex; align-items:center; justify-content:center; flex:0 0 auto; }\n  .ct small{ font-weight:400; color:var(--soft); font-size:13.5px; }\n  .ct .sp{ margin-left:auto; }\n  .row2{ display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:18px; margin-top:18px; }\n  .stack{ margin-top:18px; }\n  .empty{ text-align:center; padding:34px 0; color:var(--soft); }\n  .ok-msg{ text-align:center; padding:26px 8px; color:#059669; font-weight:600; }\n\n  /* KPI */\n  .kpis{ display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); gap:14px; }\n  .kpi{ position:relative; background:#fff; border:none; border-right:5px solid var(--c); border-radius:14px; padding:16px 78px 14px 18px; cursor:pointer; text-align:left; font-family:inherit; color:inherit; box-shadow:0 1px 3px rgba(15,23,42,.07); }\n  .kpi:hover{ transform:translateY(-1px); box-shadow:0 4px 10px rgba(15,23,42,.10); }\n  .kpi.active{ box-shadow:0 0 0 2px var(--c), 0 4px 10px rgba(15,23,42,.08); }\n  .kpi .lbl{ font-size:12px; color:var(--soft); display:block; font-weight:500; }\n  .kpi .val{ font-size:32px; font-weight:800; line-height:1.15; display:block; margin-top:4px; }\n  .kpi .cap{ font-size:11.5px; color:#94A3B8; display:flex; align-items:center; gap:6px; margin-top:8px; }\n  .kpi .cap svg{ flex:0 0 auto; color:#94A3B8; }\n  .kpi .chip{ position:absolute; right:18px; top:16px; width:52px; height:52px; border-radius:14px; background:var(--cb); color:var(--c); display:flex; align-items:center; justify-content:center; }\n  .kpi .chip svg{ width:24px; height:24px; }\n  .k-all{ --c:#3B82F6; --cb:#EFF6FF; } .k-done{ --c:#10B981; --cb:#ECFDF5; } .k-prog{ --c:#F59E0B; --cb:#FFFBEB; }\n  .k-late{ --c:#F43F5E; --cb:#FFF1F2; } .k-open{ --c:#8B5CF6; --cb:#F5F3FF; }\n\n  /* donut / legend */\n  .donut-box{ display:flex; flex-direction:column; align-items:center; gap:14px; }\n  .donut{ width:210px; height:210px; }\n  .donut text{ fill:var(--ink); }\n  .dleg{ display:flex; flex-wrap:wrap; justify-content:center; gap:8px 18px; font-size:12px; color:var(--soft); }\n  .dleg span{ display:inline-flex; align-items:center; gap:6px; }\n  .dleg i{ width:10px; height:10px; border-radius:50%; display:inline-block; }\n  .dleg b{ color:var(--ink); }\n  .legend{ display:flex; gap:16px; flex-wrap:wrap; font-size:12px; color:var(--soft); margin-top:10px; justify-content:center; }\n  .legend i{ display:inline-block; width:10px; height:10px; border-radius:3px; margin-right:5px; vertical-align:-1px; }\n  svg text{ font-family:'Noto Sans Thai',sans-serif; }\n\n  /* ต้องจับตา */\n  .w-item{ display:flex; gap:10px; align-items:flex-start; padding:9px 12px; border-left:4px solid; border-radius:8px; background:#F8FAFC; margin-bottom:8px; font-size:13.5px; }\n  .w-item .t{ flex:1; min-width:0; overflow-wrap:anywhere; } .w-item small{ display:block; color:var(--soft); font-size:12px; }\n  .w-item .tag{ font-size:12px; font-weight:700; white-space:nowrap; }\n  .w-late{ border-color:var(--red); } .w-late .tag{ color:var(--red); }\n  .w-soon{ border-color:var(--amber); } .w-soon .tag{ color:#D97706; }\n  .w-idle{ border-color:var(--blue); } .w-idle .tag{ color:var(--blue); }\n\n  /* ตัวกรองปฏิทินของกราฟ */\n  .tl-filter{ display:flex; gap:12px; align-items:flex-end; flex-wrap:wrap; margin-bottom:12px; }\n  .tl-filter .f{ width:140px; flex:0 0 auto; }\n  .seg{ display:inline-flex; border:1px solid var(--line); border-radius:8px; overflow:hidden; }\n  .seg button{ font-family:inherit; font-size:12.5px; padding:8px 12px; background:#fff; color:var(--ink); border:none; border-right:1px solid var(--line); cursor:pointer; }\n  .seg button:last-child{ border-right:none; }\n  .seg button:hover{ background:var(--primary-soft); color:var(--primary); }\n\n  /* ตารางสรุป (หัวตารางสีเข้มตามภาพ) */\n  .tsel{ margin-left:auto; font-family:inherit; font-size:13.5px; border:1px solid var(--line); border-radius:8px; padding:6px 10px; background:#fff; color:var(--ink); outline:none; }\n  .tscroll{ overflow-x:auto; border-radius:10px; }\n  .gt{ width:100%; border-collapse:collapse; font-size:13px; min-width:900px; }\n  .gt thead th{ background:var(--navy); color:#fff; padding:13px 10px; font-weight:700; font-size:12px; white-space:nowrap; text-align:center; }\n  .gt thead th.l{ text-align:left; padding-left:14px; border-top-left-radius:8px; }\n  .gt thead th:last-child{ border-top-right-radius:8px; }\n  .gt thead th.hc-open{ color:#FBBF24; } .gt thead th.hc-prog{ color:#60A5FA; } .gt thead th.hc-review{ color:#C084FC; }\n  .gt thead th.hc-done{ color:#4ADE80; } .gt thead th.hc-late{ color:#F87171; }\n  .gt thead th.h-g{ background:#065F46; } .gt thead th.h-b{ background:#1E3A8A; } .gt thead th.h-r{ background:#7F1D1D; }\n  .gt td{ padding:11px 10px; text-align:center; border-bottom:1px solid #F1F5F9; white-space:nowrap; color:#475569; }\n  .gt td.l{ text-align:left; padding-left:14px; font-weight:600; color:var(--ink); max-width:260px; overflow:hidden; text-overflow:ellipsis; }\n  .gt tbody tr.grow{ cursor:pointer; }\n  .gt tbody tr.grow:nth-child(4n+1) td{ background:#fff; }\n  .gt tbody tr.grow:hover td{ background:#EFF6FF; }\n  .gt td.tot{ font-weight:700; color:var(--ink); }\n  .gt td.n-open{ color:#D97706; } .gt td.n-prog{ color:#2563EB; } .gt td.n-review{ color:#9333EA; } .gt td.n-done{ color:#16A34A; } .gt td.n-late{ color:#DC2626; }\n  .gt td.pg{ background:#F0FDF4; } .gt td.pb{ background:#EFF6FF; } .gt td.pr{ background:#FEF2F2; }\n  .gt td.pc{ font-weight:800; }\n  .p-good{ color:#16A34A; } .p-mid{ color:#EA580C; } .p-bad{ color:#DC2626; }\n  .gt tr.gtotal td{ border-top:2px solid var(--navy); background:#F8FAFC; font-weight:700; color:var(--ink); }\n  .gt tr.gdetail td{ background:#F8FAFC; text-align:left; white-space:normal; padding:8px 14px 12px; }\n  .dev-item{ display:flex; gap:10px; justify-content:space-between; align-items:flex-start; padding:8px 12px; background:#fff; border-left:3px solid var(--c-done); border-radius:8px; margin-bottom:6px; font-size:13px; color:var(--ink); }\n  .dev-item .t{ flex:1; min-width:0; overflow-wrap:anywhere; } .dev-item small{ display:block; color:var(--soft); font-size:12px; font-weight:400; }\n\n  /* แท่งสรุป (ไทล์สีอ่อนด้านล่าง) */\n  .tiles{ display:grid; grid-template-columns:repeat(auto-fit,minmax(120px,1fr)); gap:12px; margin-top:18px; padding-top:16px; border-top:1px solid #F1F5F9; }\n  .tile{ border-radius:10px; padding:14px 8px; text-align:center; min-width:0; }\n  .tile b{ display:block; font-size:22px; font-weight:800; line-height:1.2; }\n  .tile small{ display:block; font-size:11.5px; color:var(--soft); margin-top:2px; }\n  .t-gray{ background:#F8FAFC; } .t-gray b{ color:var(--ink); }\n  .t-blue{ background:#EFF6FF; } .t-blue b{ color:#2563EB; }\n  .t-amber{ background:#FFFBEB; } .t-amber b{ color:#D97706; }\n  .t-green{ background:#ECFDF5; } .t-green b{ color:#059669; }\n  .t-red{ background:#FEF2F2; } .t-red b{ color:#DC2626; }\n  .t-purple{ background:#F5F3FF; } .t-purple b{ color:#7C3AED; }\n\n  /* ผู้พัฒนา: กราฟแท่งนอน 2 ฝั่ง */\n  .dgrid{ display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:16px; }\n  .dpanel{ background:#F8FAFC; border-radius:10px; padding:14px 14px 10px; min-width:0; }\n  .dpanel h3{ margin:0 0 8px; font-size:12.5px; font-weight:700; text-align:center; }\n\n  /* รายการงาน */\n  #taskTbl{ width:100%; border-collapse:collapse; font-size:13.5px; min-width:1100px; }\n  #taskTbl th{ text-align:left; font-size:12px; font-weight:700; color:#fff; background:var(--navy); padding:12px 10px; cursor:pointer; white-space:nowrap; user-select:none; }\n  #taskTbl th:first-child{ border-top-left-radius:8px; padding-left:14px; } #taskTbl th:last-child{ border-top-right-radius:8px; }\n  #taskTbl th:hover{ color:#A5B4FC; }\n  #taskTbl td{ padding:11px 10px; border-bottom:1px solid #F1F5F9; vertical-align:top; white-space:nowrap; }\n  #taskTbl td:first-child{ padding-left:14px; }\n  #taskTbl td[data-label=\"ชื่องาน\"]{ white-space:normal; min-width:160px; max-width:300px; overflow-wrap:anywhere; }\n  #taskTbl tr.row{ cursor:pointer; } #taskTbl tr.row:hover td{ background:#EFF6FF; }\n  #taskTbl tr.detail td{ background:#F8FAFC; white-space:pre-wrap; color:var(--soft); }\n  .badge{ display:inline-block; font-size:11.5px; font-weight:700; padding:2px 10px; border-radius:99px; white-space:nowrap; margin-right:4px; }\n  .b-open{ color:#A16207; background:#FEF9C3; } .b-prog{ color:#1D4ED8; background:#DBEAFE; } .b-review{ color:#7E22CE; background:#F3E8FF; }\n  .b-done{ color:#15803D; background:#DCFCE7; } .b-late{ color:#B91C1C; background:#FEE2E2; } .b-closed{ color:var(--soft); background:#F1F5F9; }\n  .sortbar{ display:none; gap:8px; margin-bottom:12px; align-items:flex-end; }\n  .sortbar .f{ flex:1; min-width:0; }\n\n  /* ===== Modal สรุปผู้พัฒนา ===== */\n  .modal{ position:fixed; inset:0; background:rgba(15,23,42,0.55); z-index:50; display:flex; align-items:flex-start; justify-content:center; padding:clamp(10px,3vw,40px); overflow-y:auto; }\n  .modal-card{ width:100%; max-width:980px; background:#fff; border-radius:14px; box-shadow:0 20px 40px rgba(15,23,42,.25); overflow:hidden; }\n  .modal-head{ display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap; background:var(--navy); color:#fff; padding:14px 18px; }\n  .modal-head h2{ margin:0; font-size:16px; }\n  .modal-head .btn-ghost{ background:transparent; color:#fff; border-color:rgba(255,255,255,.5); }\n  .modal-head .btn-ghost:hover{ background:#fff; color:var(--navy); }\n  .modal-body{ padding:16px 18px 20px; }\n  .sum-filter{ display:grid; grid-template-columns:repeat(3,minmax(0,1fr)) auto; gap:14px; align-items:end; padding-bottom:12px; border-bottom:1px dashed var(--line); }\n  .sum-tbl{ width:100%; border-collapse:collapse; font-size:13.5px; }\n  .sum-tbl th{ background:var(--navy); color:#fff; padding:10px 8px; font-size:12px; white-space:nowrap; }\n  .sum-tbl td{ padding:9px 8px; border-bottom:1px solid #F1F5F9; }\n  .sum-tbl td.n, .sum-tbl th.n{ text-align:center; }\n  .sum-tbl tr.srow{ cursor:pointer; } .sum-tbl tr.srow:hover td{ background:#EFF6FF; }\n  .sum-tbl tr.stotal td{ border-top:2px solid var(--navy); font-weight:700; background:#F8FAFC; }\n  .c-ok{ color:#16A34A; font-weight:700; } .c-wait{ color:#D97706; font-weight:700; } .c-todo{ color:#2563EB; font-weight:700; } .c-late{ color:#DC2626; font-weight:700; }\n  .sum-detail td{ background:#F8FAFC; padding:8px 12px 12px; }\n  .sum-grp{ font-size:12.5px; font-weight:700; margin:8px 0 4px; }\n  .sum-item{ display:flex; justify-content:space-between; gap:10px; font-size:13.5px; padding:6px 10px; border-left:3px solid var(--line); background:#fff; margin-bottom:4px; border-radius:6px; }\n  .sum-item small{ color:var(--soft); display:block; font-size:12px; }\n  .sum-item.g-ok{ border-color:var(--c-done); } .sum-item.g-wait{ border-color:var(--c-open); } .sum-item.g-todo{ border-color:var(--c-prog); }\n  .sum-foot{ display:flex; justify-content:space-between; align-items:center; gap:12px; flex-wrap:wrap; margin-top:16px; padding-top:14px; border-top:1px dashed var(--line); }\n  .sum-status{ font-size:13.5px; font-weight:600; } .sum-status.ok{ color:#059669; } .sum-status.err{ color:#DC2626; }\n\n  /* ===== Responsive ===== */\n  @media (max-width:1250px){ .kpis{ grid-template-columns:repeat(3,minmax(0,1fr)); } }\n  @media (max-width:1100px){ .row2, .dgrid{ grid-template-columns:1fr; } }\n  @media (max-width:900px){\n    .app{ grid-template-columns:1fr; }\n    .side{ position:static; height:auto; border-right:none; border-bottom:1px solid var(--line); overflow:visible; }\n    .only-mobile{ display:inline-block; }\n    .filters-body.collapsed, .filters-actions.collapsed{ display:none; }\n    .main{ padding:14px 12px 48px; }\n    .kpis{ grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; }\n    .kpis .kpi:last-child{ grid-column:1/-1; }\n    .sortbar{ display:flex; }\n    .sum-filter{ grid-template-columns:1fr 1fr; }\n    #taskTbl, #taskTbl thead, #taskTbl tbody, #taskTbl tr, #taskTbl td{ display:block; min-width:0; width:100%; }\n    #taskTbl thead{ display:none; }\n    #taskTbl tr.row{ border:1px solid var(--line); border-radius:10px; margin-bottom:10px; padding:8px 12px; background:#fff; }\n    #taskTbl tr.row:hover td{ background:transparent; }\n    #taskTbl td{ border:none; padding:5px 0 !important; display:flex; gap:12px; justify-content:space-between; align-items:flex-start; white-space:normal !important; max-width:none !important; }\n    #taskTbl td::before{ content:attr(data-label); flex:0 0 84px; font-size:12px; color:var(--soft); padding-top:2px; }\n    #taskTbl td .v{ flex:1; text-align:right; overflow-wrap:anywhere; }\n    #taskTbl tr.detail{ margin:-6px 0 10px; border:1px dashed var(--line); border-top:none; border-radius:0 0 10px 10px; }\n    #taskTbl tr.detail td{ display:block; padding:10px 12px !important; }\n    #taskTbl tr.detail td::before{ display:none; }\n    .tscroll.task{ overflow:visible; }\n    .sum-wrap{ overflow-x:auto; }\n  }\n  @media (max-width:480px){ .donut{ width:180px; height:180px; } .kpi .val{ font-size:26px; } }\n</style>\n</head>\n<body>\n<div class=\"app\">\n\n  <!-- ===== แถบซ้าย: ตัวกรอง ===== -->\n  <aside class=\"side\">\n    <div class=\"brand\">\n      <svg viewBox=\"0 0 20 20\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\"><path d=\"M3 16V4M3 16h14M6 12l3-3 3 2 4-5\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/></svg>\n      ระบบติดตามงาน\n    </div>\n    <div class=\"side-body\">\n      <button class=\"btn-primary\" id=\"btnSummary\" type=\"button\">สรุปผู้พัฒนา</button>\n      <div class=\"filters-top\">\n        <div class=\"f\"><label>ค้นหา (ชื่องาน / รายละเอียด / ผู้พัฒนา)</label><input type=\"text\" id=\"fSearch\" placeholder=\"พิมพ์เพื่อค้นหา...\"></div>\n        <button class=\"btn-ghost only-mobile\" id=\"btnFilterToggle\" type=\"button\">ตัวกรอง ▾</button>\n      </div>\n      <div class=\"filters-body collapsed\" id=\"filtersBody\">\n        <div class=\"f\"><label>โปรเจกต์</label><select id=\"fProject\"><option value=\"\">ทั้งหมด</option></select></div>\n        <div class=\"f\"><label>สถานะ</label>\n          <select id=\"fStatus\">\n            <option value=\"\">ทั้งหมด</option>\n            <option value=\"OPEN\">รอรับงาน</option>\n            <option value=\"IN_PROGRESS\">กำลังดำเนินการ</option>\n            <option value=\"COMPLETE\">เสร็จแล้ว</option>\n            <option value=\"OVERDUE\">เลยกำหนด</option>\n          </select>\n        </div>\n        <div class=\"f\"><label>ผู้พัฒนา</label><select id=\"fDev\"><option value=\"\">ทั้งหมด</option></select></div>\n        <div class=\"f\"><label>เริ่มพัฒนา ตั้งแต่</label><input type=\"date\" id=\"fFrom\"></div>\n        <div class=\"f\"><label>ถึง</label><input type=\"date\" id=\"fTo\"></div>\n      </div>\n      <div class=\"filters-actions collapsed\" id=\"filtersActions\">\n        <label class=\"chk\"><input type=\"checkbox\" id=\"fHideClosed\"> ซ่อนห้องที่ปิดแล้ว</label>\n        <button class=\"btn-ghost\" id=\"btnReset\" type=\"button\">ล้างตัวกรอง</button>\n      </div>\n      <div class=\"count-info\" id=\"countInfo\">-</div>\n    </div>\n  </aside>\n\n  <!-- ===== เนื้อหาหลัก ===== -->\n  <main class=\"main\">\n    <div class=\"head\">\n      <div class=\"head-l\">\n        <div class=\"head-chip\"><svg viewBox=\"0 0 24 24\" width=\"22\" height=\"22\" fill=\"currentColor\" aria-hidden=\"true\"><path d=\"M9 2h6a1 1 0 0 1 1 1v1h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2V3a1 1 0 0 1 1-1zm.5 2v1.500h5V4h-5z\" fill-rule=\"evenodd\"/><g fill=\"#fff\"><circle cx=\"8.300\" cy=\"11\" r=\"1\"/><circle cx=\"8.300\" cy=\"15\" r=\"1\"/><rect x=\"10.800\" y=\"10.200\" width=\"5.200\" height=\"1.600\" rx=\".8\"/><rect x=\"10.800\" y=\"14.200\" width=\"5.200\" height=\"1.600\" rx=\".8\"/></g></svg></div>\n        <div><h1>Dashboard Overview</h1><div class=\"sub\" id=\"updated\">กำลังโหลดข้อมูล...</div></div>\n      </div>\n      <button class=\"btn-ghost\" id=\"btnRefresh\" type=\"button\">↻ รีเฟรช</button>\n    </div>\n\n    <div id=\"errBox\" class=\"stamp hidden\"></div>\n\n    <!-- KPI -->\n    <div class=\"kpis\">\n      <button class=\"kpi k-all\" data-status=\"\" type=\"button\"><span class=\"chip\"><svg viewBox=\"0 0 24 24\" width=\"24\" height=\"24\" fill=\"currentColor\" aria-hidden=\"true\"><path d=\"M12 2.5 1.8 7.9 12 13.3l10.2-5.4L12 2.5z\"/><path d=\"M3.9 11.6 1.8 12.7 12 18.1l10.2-5.4-2.1-1.1L12 15.9l-8.1-4.3z\" opacity=\".75\"/><path d=\"M3.9 16.4 1.8 17.5 12 22.9l10.2-5.4-2.1-1.1L12 20.7l-8.1-4.3z\" opacity=\".5\"/></svg></span><span class=\"lbl\">งานทั้งหมด</span><span class=\"val\" id=\"kAll\">-</span><span class=\"cap\"><svg viewBox=\"0 0 24 24\" width=\"13\" height=\"13\" fill=\"currentColor\" aria-hidden=\"true\"><path d=\"M4 20v-8h4v8H4zm6 0V4h4v16h-4zm6 0v-11h4v11h-4z\"/></svg>ทั้งหมดในระบบ</span></button>\n      <button class=\"kpi k-done\" data-status=\"COMPLETE\" type=\"button\"><span class=\"chip\"><svg viewBox=\"0 0 24 24\" width=\"24\" height=\"24\" fill=\"currentColor\" aria-hidden=\"true\"><circle cx=\"12\" cy=\"12\" r=\"10\"/><path d=\"M7.4 12.6l3 3 6.2-6.6\" fill=\"none\" stroke=\"#fff\" stroke-width=\"2.2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/></svg></span><span class=\"lbl\">เสร็จแล้ว</span><span class=\"val\" id=\"kDone\">-</span><span class=\"cap\"><svg viewBox=\"0 0 24 24\" width=\"13\" height=\"13\" fill=\"currentColor\" aria-hidden=\"true\"><path d=\"M2 13l4 4L14 8M10 15l2 2L21 7\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2.4\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/></svg>เสร็จสมบูรณ์</span></button>\n      <button class=\"kpi k-prog\" data-status=\"IN_PROGRESS\" type=\"button\"><span class=\"chip\"><svg viewBox=\"0 0 24 24\" width=\"24\" height=\"24\" fill=\"currentColor\" aria-hidden=\"true\"><circle cx=\"12\" cy=\"3.6\" r=\"1.7\" opacity=\"1\"/><circle cx=\"18\" cy=\"6\" r=\"1.7\" opacity=\"0.9\"/><circle cx=\"20.4\" cy=\"12\" r=\"1.7\" opacity=\"0.8\"/><circle cx=\"18\" cy=\"18\" r=\"1.7\" opacity=\"0.7\"/><circle cx=\"12\" cy=\"20.4\" r=\"1.7\" opacity=\"0.6\"/><circle cx=\"6\" cy=\"18\" r=\"1.7\" opacity=\"0.5\"/><circle cx=\"3.6\" cy=\"12\" r=\"1.7\" opacity=\"0.4\"/><circle cx=\"6\" cy=\"6\" r=\"1.7\" opacity=\"0.3\"/></svg></span><span class=\"lbl\">กำลังดำเนินการ</span><span class=\"val\" id=\"kProg\">-</span><span class=\"cap\"><svg viewBox=\"0 0 24 24\" width=\"13\" height=\"13\" fill=\"currentColor\" aria-hidden=\"true\"><circle cx=\"12\" cy=\"12\" r=\"10\"/><path d=\"M12 7v5.2l3.2 2\" fill=\"none\" stroke=\"#fff\" stroke-width=\"2.2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/></svg>อยู่ระหว่างดำเนินการ</span></button>\n      <button class=\"kpi k-late\" data-status=\"OVERDUE\" type=\"button\"><span class=\"chip\"><svg viewBox=\"0 0 24 24\" width=\"24\" height=\"24\" fill=\"currentColor\" aria-hidden=\"true\"><path d=\"M12.6 2c.5 3.3-1.2 4.8-2.7 6.6C8.4 10.4 7 12.2 7 14.8A5 5 0 0 0 17 15c0-2.2-1-3.8-2.1-5.3-.1 1.6-.9 2.5-1.9 3 .6-3.4-.1-8-.4-10.7z\"/><path d=\"M12 21a2.6 2.6 0 0 1-2.6-2.6c0-1.3.9-2.2 1.6-3.2.3.9 1 1.3 1.6 1.6.6-.4 1-1.1 1-2.1 1.1 1 1.1 2.1 1.1 3.1A2.6 2.6 0 0 1 12 21z\" fill=\"#fff\" opacity=\".9\"/></svg></span><span class=\"lbl\">เลยกำหนด</span><span class=\"val\" id=\"kLate\">-</span><span class=\"cap\"><svg viewBox=\"0 0 24 24\" width=\"13\" height=\"13\" fill=\"currentColor\" aria-hidden=\"true\"><path d=\"M13.5 2 4 13.5h6.2L9 22l10-12h-6.4L13.5 2z\"/></svg>ต้องเร่งด่วน</span></button>\n      <button class=\"kpi k-open\" data-status=\"OPEN\" type=\"button\"><span class=\"chip\"><svg viewBox=\"0 0 24 24\" width=\"24\" height=\"24\" fill=\"currentColor\" aria-hidden=\"true\"><circle cx=\"12\" cy=\"12\" r=\"10\"/><path d=\"M12 7v5.2l3.2 2\" fill=\"none\" stroke=\"#fff\" stroke-width=\"2.2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/></svg></span><span class=\"lbl\">รอรับงาน</span><span class=\"val\" id=\"kOpen\">-</span><span class=\"cap\"><svg viewBox=\"0 0 24 24\" width=\"13\" height=\"13\" fill=\"currentColor\" aria-hidden=\"true\"><circle cx=\"9\" cy=\"7.5\" r=\"4\"/><path d=\"M1.5 20c0-4 3.2-6.5 7.5-6.5 1 0 1.900.1 2.700.4A6 6 0 0 0 11 18c0 .7.1 1.400.3 2H1.500z\"/><circle cx=\"18\" cy=\"17.500\" r=\"4.500\"/><path d=\"M18 15.200v2.500l1.600 1\" fill=\"none\" stroke=\"#fff\" stroke-width=\"1.600\" stroke-linecap=\"round\"/></svg>รอมอบหมาย</span></button>\n    </div>\n\n    <!-- แถว 1: สัดส่วนสถานะ + แยกตามโปรเจกต์ -->\n    <div class=\"row2\">\n      <div class=\"card\"><h2 class=\"ct\"><span class=\"ico\"><svg viewBox=\"0 0 24 24\" width=\"17\" height=\"17\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M21 12.8A9 9 0 1 1 11.2 3\"/><path d=\"M12 3a9 9 0 0 1 9 9h-9V3z\"/></svg></span>สัดส่วนสถานะงาน <small>ตามตัวกรอง</small></h2><div class=\"donut-box\" id=\"donutBox\"></div></div>\n      <div class=\"card\"><h2 class=\"ct\"><span class=\"ico\"><svg viewBox=\"0 0 24 24\" width=\"17\" height=\"17\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M4 20V10M10 20V4M16 20v-8M22 20H2\"/></svg></span>แยกตามโปรเจกต์ <small>ตามตัวกรอง</small></h2><div id=\"projBar\"></div><div class=\"legend\" id=\"stageLegend\"></div></div>\n    </div>\n\n    <!-- แถว 2: ต้องจับตา + เสร็จทันกำหนด vs ช้า -->\n    <div class=\"row2\">\n      <div class=\"card\"><h2 class=\"ct\"><span class=\"ico\"><svg viewBox=\"0 0 24 24\" width=\"17\" height=\"17\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.700 3.900a2 2 0 0 0-3.400 0z\"/><path d=\"M12 9v4M12 17h.01\"/></svg></span>ต้องจับตา <small id=\"watchCount\"></small></h2><div id=\"watchBox\"></div></div>\n      <div class=\"card\">\n        <h2 class=\"ct\"><span class=\"ico\"><svg viewBox=\"0 0 24 24\" width=\"17\" height=\"17\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><rect x=\"3\" y=\"4\" width=\"18\" height=\"18\" rx=\"2\"/><path d=\"M16 2v4M8 2v4M3 10h18M9 16l2 2 4-4\"/></svg></span>เสร็จทันกำหนด vs เสร็จช้า <small id=\"tlNote\"></small></h2>\n        <div class=\"tl-filter\">\n          <div class=\"f\"><label>เสร็จตั้งแต่</label><input type=\"date\" id=\"tlFrom\"></div>\n          <div class=\"f\"><label>ถึง</label><input type=\"date\" id=\"tlTo\"></div>\n          <div class=\"seg\" id=\"tlChips\"><button type=\"button\" data-r=\"7\">7 วัน</button><button type=\"button\" data-r=\"30\">30 วัน</button><button type=\"button\" data-r=\"month\">เดือนนี้</button><button type=\"button\" data-r=\"all\">ทั้งหมด</button></div>\n        </div>\n        <div id=\"tlBox\"></div>\n        <div class=\"legend\"><span><i style=\"background:#1F6F5C\"></i>เสร็จทันกำหนด</span><span><i style=\"background:#C4503F\"></i>เสร็จช้า (หลังวันสิ้นสุด)</span></div>\n      </div>\n    </div>\n\n    <!-- สรุปงานตาม Project -->\n    <div class=\"card stack\">\n      <h2 class=\"ct\"><span class=\"ico\"><svg viewBox=\"0 0 24 24\" width=\"17\" height=\"17\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><rect x=\"3\" y=\"3\" width=\"18\" height=\"18\" rx=\"2\"/><path d=\"M3 9h18M3 15h18M9 3v18\"/></svg></span>สรุปงานตาม Project <small>(คลิกที่แถวเพื่อดูรายการงาน)</small>\n        <select class=\"tsel\" id=\"projSel\"></select></h2>\n      <div class=\"tscroll\"><div id=\"projTbl\"></div></div>\n      <div class=\"tiles\" id=\"projTiles\"></div>\n    </div>\n\n    <!-- สรุปงานผู้พัฒนา (กราฟแท่งนอน) -->\n    <div class=\"card stack\">\n      <h2 class=\"ct\"><span class=\"ico\"><svg viewBox=\"0 0 24 24\" width=\"17\" height=\"17\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M16 18l6-6-6-6M8 6l-6 6 6 6\"/></svg></span>สรุปงานผู้พัฒนา <small id=\"devNote\"></small></h2>\n      <div class=\"dgrid\">\n        <div class=\"dpanel\"><h3>สถานะงานต่อผู้พัฒนา</h3><div id=\"devBar\"></div></div>\n        <div class=\"dpanel\"><h3>งานค้างต่อผู้พัฒนา (ยังไม่ตรวจรับ)</h3><div id=\"devPend\"></div></div>\n      </div>\n      <div class=\"legend\" id=\"stageLegend2\"></div>\n      <div class=\"tiles\" id=\"devTiles\"></div>\n    </div>\n\n    <!-- สรุปงานตามผู้พัฒนา (ตาราง) -->\n    <div class=\"card stack\">\n      <h2 class=\"ct\"><span class=\"ico\"><svg viewBox=\"0 0 24 24\" width=\"17\" height=\"17\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2\"/><circle cx=\"9\" cy=\"7\" r=\"4\"/><path d=\"M23 21v-2a4 4 0 0 0-3-3.900M16 3.100a4 4 0 0 1 0 7.800\"/></svg></span>สรุปงานตามผู้พัฒนา <small>(คลิกที่แถวเพื่อดูรายการงาน)</small>\n        <select class=\"tsel\" id=\"devSel\"></select></h2>\n      <div class=\"tscroll\"><div id=\"devTbl\"></div></div>\n    </div>\n\n    <!-- รายการงาน -->\n    <div class=\"card stack\">\n      <h2 class=\"ct\"><span class=\"ico\"><svg viewBox=\"0 0 24 24\" width=\"17\" height=\"17\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01\"/></svg></span>รายการงาน <small>(คลิกที่แถวเพื่อดูรายละเอียด, คลิกหัวคอลัมน์เพื่อเรียงลำดับ)</small></h2>\n      <div class=\"sortbar\">\n        <div class=\"f\"><label>เรียงตาม</label><select id=\"sortSel\"></select></div>\n        <button class=\"btn-ghost\" id=\"sortDirBtn\" type=\"button\">▲</button>\n      </div>\n      <div class=\"tscroll task\">\n        <table id=\"taskTbl\">\n          <thead><tr id=\"thead\"></tr></thead>\n          <tbody id=\"tbody\"></tbody>\n        </table>\n      </div>\n      <div id=\"emptyMsg\" class=\"empty hidden\">ไม่พบงานที่ตรงกับตัวกรอง</div>\n    </div>\n  </main>\n</div>\n\n<!-- Modal สรุปผู้พัฒนา -->\n<div id=\"sumModal\" class=\"modal hidden\">\n  <div class=\"modal-card\">\n    <div class=\"modal-head\">\n      <h2>สรุปผลงานรายผู้พัฒนา</h2>\n      <button class=\"btn-ghost\" id=\"btnSumClose\" type=\"button\">✕ ปิด</button>\n    </div>\n    <div class=\"modal-body\">\n      <div class=\"sum-filter\">\n        <div class=\"f\"><label>เริ่มพัฒนา ตั้งแต่</label><input type=\"date\" id=\"sFrom\"></div>\n        <div class=\"f\"><label>ถึง</label><input type=\"date\" id=\"sTo\"></div>\n        <div class=\"f\"><label>ผู้พัฒนา</label><select id=\"sDev\"><option value=\"\">ทั้งหมด</option></select></div>\n        <button class=\"btn-ghost\" id=\"btnSumReset\" type=\"button\">ล้างตัวกรอง</button>\n      </div>\n      <div class=\"sum-wrap\"><table class=\"sum-tbl\"><thead><tr>\n        <th style=\"text-align:left\">ผู้พัฒนา</th><th class=\"n\">ส่งงานแล้ว</th><th class=\"n\">ตรวจรับแล้ว<br><small>(ปิดงานแล้ว)</small></th><th class=\"n\">ส่งงานแล้ว<br><small>รอตรวจรับ</small></th><th class=\"n\">งานยังไม่เสร็จ</th><th class=\"n\">เลยกำหนด</th>\n      </tr></thead><tbody id=\"sumBody\"></tbody></table></div>\n      <div id=\"sumEmpty\" class=\"empty hidden\">ไม่มีข้อมูลในตัวกรองนี้</div>\n      <div class=\"sum-foot\">\n        <span id=\"sumStatus\" class=\"sum-status\"></span>\n        <button class=\"btn-solid\" id=\"btnSumSend\" type=\"button\">ยืนยันส่งข้อมูล</button>\n      </div>\n    </div>\n  </div>\n</div>\n\n<script>\n  var DATA_URL = window.location.origin + '/webhook/dispatch-dashboard-data-v1';\n  var SEND_URL = window.location.origin + '/webhook/dispatch-summary-send-v1';\n  var rows = [];\n  var sortKey = 'start', sortDir = -1;\n  var openDetail = null;\n  var openG = { proj: null, dev: null };\n  var groupCache = { proj: [], dev: [] };\n\n  var STAGES = [\n    { k: 'OPEN',   l: 'รอรับงาน',        c: '#FACC15' },\n    { k: 'PROG',   l: 'กำลังดำเนินการ',   c: '#3B82F6' },\n    { k: 'REVIEW', l: 'รอตรวจรับ',        c: '#A855F7' },\n    { k: 'DONE',   l: 'เสร็จแล้ว',        c: '#22C55E' }\n  ];\n  var STAGE_LABEL = { OPEN: 'รอรับงาน', PROG: 'กำลังดำเนินการ', REVIEW: 'รอตรวจรับ', DONE: 'เสร็จแล้ว' };\n  var STAGE_BADGE = { OPEN: 'b-open', PROG: 'b-prog', REVIEW: 'b-review', DONE: 'b-done' };\n  var STAGE_RANK = { OPEN: 1, PROG: 2, REVIEW: 3, DONE: 4 };\n  var NO_OWNER = 'ยังไม่ระบุผู้พัฒนา';\n\n  var COLS = [\n    { key: 'project', label: 'โปรเจกต์' },\n    { key: 'task', label: 'ชื่องาน' },\n    { key: 'dev', label: 'ผู้พัฒนา' },\n    { key: 'start', label: 'เริ่มพัฒนา' },\n    { key: 'end', label: 'สิ้นสุด' },\n    { key: 'statusRank', label: 'สถานะ' },\n    { key: 'taker', label: 'ผู้รับงาน' },\n    { key: 'doneAt', label: 'เสร็จเมื่อ' },\n    { key: 'link', label: 'ห้องงาน', nosort: true }\n  ];\n\n  function esc(s){ return String(s == null ? '' : s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/\"/g,'&quot;'); }\n  function p2(n){ return String(n).padStart(2,'0'); }\n  function parseDate(str){\n    if (!str) return null;\n    str = String(str).trim();\n    var m = str.match(/^(\\d{4})-(\\d{1,2})-(\\d{1,2})(?:[ T](\\d{1,2}):(\\d{1,2}))?/);\n    if (m) return new Date(+m[1], +m[2]-1, +m[3], +(m[4]||0), +(m[5]||0));\n    m = str.match(/^(\\d{1,2})[\\/-](\\d{1,2})[\\/-](\\d{4})(?:[ T](\\d{1,2}):(\\d{1,2}))?/);\n    if (m) return new Date(+m[3], +m[2]-1, +m[1], +(m[4]||0), +(m[5]||0));\n    var d = new Date(str);\n    return isNaN(d.getTime()) ? null : d;\n  }\n  function fmt(d, withTime){\n    if (!d) return '-';\n    var s = p2(d.getDate()) + '/' + p2(d.getMonth()+1) + '/' + d.getFullYear();\n    return withTime ? s + ' ' + p2(d.getHours()) + ':' + p2(d.getMinutes()) : s;\n  }\n  function dayKey(d){ return d.getFullYear() + '-' + p2(d.getMonth()+1) + '-' + p2(d.getDate()); }\n  function uniq(arr){ return Array.from(new Set(arr.filter(function(x){ return x && x !== '-'; }))).sort(); }\n  function pct(n, d){ return d ? Math.round(n / d * 100) : 0; }\n  function trunc(s, n){ s = String(s == null ? '' : s); return s.length > n ? s.slice(0, n - 1) + '…' : s; }\n  function niceStep(mx){\n    var arr = [1,2,5,10,20,25,50,100,200,250,500,1000,2000,5000];\n    for (var i = 0; i < arr.length; i++) if (mx / arr[i] <= 6) return arr[i];\n    return 10000;\n  }\n\n  function normalize(r){\n    var today = new Date(); today = new Date(today.getFullYear(), today.getMonth(), today.getDate());\n    var st = String(r.ticket_status || '').toUpperCase().replace(/\\s+/g,'_');\n    var status = st === 'COMPLETE' ? 'COMPLETE' : (st === 'IN_PROGRESS' ? 'IN_PROGRESS' : 'OPEN');\n    var start = parseDate(r.start_date), end = parseDate(r.end_date);\n    var closed = !!r.topic_closed_time;\n    var successAt = parseDate(r.ticket_success_time);\n    var overdue = false, lateDays = 0, daysLeft = null;\n    if (status !== 'COMPLETE' && !closed && end) {\n      var e = new Date(end.getFullYear(), end.getMonth(), end.getDate());\n      lateDays = Math.round((today - e) / 86400000);\n      overdue = lateDays > 0; daysLeft = -lateDays;\n    }\n    var stage = status === 'COMPLETE' ? 'DONE' : (successAt ? 'REVIEW' : (status === 'IN_PROGRESS' ? 'PROG' : 'OPEN'));\n    var taker = r.ticket_inprogress_user || '-';\n    var devName = String(r.developer || '').trim();\n    var successUser = r.ticket_success_user || '';\n    return {\n      raw: r, project: r.project || '-', task: r.task_name || '-', dev: r.requester_name || '-',\n      start: start, end: end, status: status, stage: stage, statusRank: STAGE_RANK[stage],\n      taker: taker, doneAt: parseDate(r.ticket_complete_time),\n      closed: closed, overdue: overdue, lateDays: lateDays, daysLeft: daysLeft,\n      notTaken: status === 'OPEN' && !closed && !!start && start <= today,\n      detail: r.detail || '', link: r.messageLink || '',\n      devName: devName, successAt: successAt, successUser: successUser,\n      person: devName || NO_OWNER\n    };\n  }\n\n  function fillSelect(id, values){\n    var el = document.getElementById(id), cur = el.value;\n    el.innerHTML = '<option value=\"\">ทั้งหมด</option>' + values.map(function(v){ return '<option value=\"' + esc(v) + '\">' + esc(v) + '</option>'; }).join('');\n    el.value = values.indexOf(cur) !== -1 ? cur : '';\n  }\n\n  function filtered(ignoreStatus){\n    var q = document.getElementById('fSearch').value.trim().toLowerCase();\n    var proj = document.getElementById('fProject').value;\n    var status = document.getElementById('fStatus').value;\n    var dev = document.getElementById('fDev').value;\n    var from = document.getElementById('fFrom').value;\n    var to = document.getElementById('fTo').value;\n    var hideClosed = document.getElementById('fHideClosed').checked;\n    return rows.filter(function(r){\n      if (proj && r.project !== proj) return false;\n      if (dev && r.dev !== dev) return false;\n      if (hideClosed && r.closed) return false;\n      if (!ignoreStatus && status) {\n        if (status === 'OVERDUE') { if (!r.overdue) return false; }\n        else if (r.status !== status) return false;\n      }\n      if (from && (!r.start || dayKey(r.start) < from)) return false;\n      if (to && (!r.start || dayKey(r.start) > to)) return false;\n      if (q) {\n        var hay = (r.task + ' ' + r.detail + ' ' + r.dev + ' ' + r.taker + ' ' + r.project + ' ' + r.person).toLowerCase();\n        if (hay.indexOf(q) === -1) return false;\n      }\n      return true;\n    });\n  }\n\n  function groupBy(list, keyFn){\n    var m = {};\n    list.forEach(function(r){\n      var k = keyFn(r);\n      var o = m[k] || (m[k] = { name: k, total: 0, OPEN: 0, PROG: 0, REVIEW: 0, DONE: 0, late: 0, items: [] });\n      o.total++; o[r.stage]++; if (r.overdue) o.late++; o.items.push(r);\n    });\n    return Object.keys(m).map(function(k){ return m[k]; }).sort(function(a, b){\n      return b.total - a.total || a.name.localeCompare(b.name, 'th');\n    });\n  }\n  function stageFilter(list, v){\n    if (!v) return list;\n    return list.filter(function(r){ return v === 'LATE' ? r.overdue : r.stage === v; });\n  }\n\n  /* ---------- กราฟ: แท่งตั้งซ้อนตามโปรเจกต์ ---------- */\n  function renderProjBar(list){\n    var box = document.getElementById('projBar');\n    var gs = groupBy(list, function(r){ return r.project; }).slice(0, 10);\n    if (!gs.length) { box.innerHTML = '<div class=\"empty\">ไม่มีข้อมูล</div>'; return; }\n    var W = 640, H = 290, pl = 44, pr = 14, pt = 24, pb = 44;\n    var mx = Math.max.apply(null, gs.map(function(g){ return g.total; }).concat([1]));\n    var step = niceStep(mx), top = Math.ceil(mx / step) * step;\n    var slot = (W - pl - pr) / gs.length, bw = Math.min(90, slot * 0.6);\n    function Y(v){ return pt + (1 - v / top) * (H - pt - pb); }\n    var svg = '<svg viewBox=\"0 0 ' + W + ' ' + H + '\" style=\"width:100%;height:auto;display:block\" role=\"img\" aria-label=\"กราฟแยกตามโปรเจกต์\">';\n    for (var v = 0; v <= top; v += step) {\n      svg += '<line x1=\"' + pl + '\" x2=\"' + (W - pr) + '\" y1=\"' + Y(v) + '\" y2=\"' + Y(v) + '\" stroke=\"#E2E8F0\" stroke-dasharray=\"3 4\"></line>' +\n        '<text x=\"' + (pl - 8) + '\" y=\"' + (Y(v) + 4) + '\" text-anchor=\"end\" font-size=\"11\" fill=\"#94A3B8\">' + v + '</text>';\n    }\n    gs.forEach(function(g, i){\n      var cx = pl + (i + 0.5) * slot, x = cx - bw / 2, acc = 0;\n      STAGES.forEach(function(s){\n        var n = g[s.k]; if (!n) return;\n        svg += '<rect x=\"' + x.toFixed(1) + '\" y=\"' + Y(acc + n).toFixed(1) + '\" width=\"' + bw.toFixed(1) + '\" height=\"' + (Y(acc) - Y(acc + n)).toFixed(1) + '\" fill=\"' + s.c + '\"><title>' + esc(g.name) + ' · ' + s.l + ' ' + n + ' งาน</title></rect>';\n        acc += n;\n      });\n      svg += '<text x=\"' + cx.toFixed(1) + '\" y=\"' + (Y(g.total) - 6).toFixed(1) + '\" text-anchor=\"middle\" font-size=\"12\" font-weight=\"700\" fill=\"#1E293B\">' + g.total + '</text>' +\n        '<text x=\"' + cx.toFixed(1) + '\" y=\"' + (H - 16) + '\" text-anchor=\"middle\" font-size=\"11.5\" fill=\"#64748B\">' + esc(trunc(g.name, 14)) + '</text>';\n    });\n    svg += '</svg>';\n    box.innerHTML = svg;\n  }\n\n  /* ---------- กราฟ: แท่งนอนซ้อน ---------- */\n  function hbar(boxId, items, emptyMsg){\n    var box = document.getElementById(boxId);\n    if (!items.length) { box.innerHTML = '<div class=\"empty\">' + emptyMsg + '</div>'; return; }\n    var W = 640, lx = 118, rx = 40, rh = 24, top = 6, bot = 36;\n    var H = top + items.length * rh + bot, pw = W - lx - rx;\n    var mx = Math.max.apply(null, items.map(function(it){ return it.total; }).concat([1]));\n    var step = niceStep(mx), tmax = Math.ceil(mx / step) * step;\n    var svg = '<svg viewBox=\"0 0 ' + W + ' ' + H + '\" style=\"width:100%;height:auto;display:block\">';\n    for (var v = 0; v <= tmax; v += step) {\n      var gx = lx + v / tmax * pw;\n      svg += '<line x1=\"' + gx + '\" x2=\"' + gx + '\" y1=\"' + top + '\" y2=\"' + (H - bot) + '\" stroke=\"#E2E8F0\"></line>' +\n        '<text x=\"' + gx + '\" y=\"' + (H - bot + 14) + '\" text-anchor=\"middle\" font-size=\"10.5\" fill=\"#94A3B8\">' + v + '</text>';\n    }\n    items.forEach(function(it, i){\n      var y = top + i * rh, acc = 0;\n      svg += '<text x=\"' + (lx - 8) + '\" y=\"' + (y + 16) + '\" text-anchor=\"end\" font-size=\"11\" fill=\"#475569\">' + esc(trunc(it.label, 17)) + '</text>';\n      it.segs.forEach(function(s){\n        if (!s.v) return;\n        var w = s.v / tmax * pw;\n        svg += '<rect x=\"' + (lx + acc / tmax * pw).toFixed(1) + '\" y=\"' + (y + 5) + '\" width=\"' + w.toFixed(1) + '\" height=\"14\" fill=\"' + s.c + '\"><title>' + esc(it.label) + ' · ' + s.t + ' ' + s.v + ' งาน</title></rect>';\n        acc += s.v;\n      });\n      svg += '<text x=\"' + (lx + acc / tmax * pw + 6).toFixed(1) + '\" y=\"' + (y + 16) + '\" font-size=\"11\" font-weight=\"700\" fill=\"#1E293B\">' + it.total + '</text>';\n    });\n    svg += '<text x=\"' + (lx + pw / 2) + '\" y=\"' + (H - 6) + '\" text-anchor=\"middle\" font-size=\"11\" fill=\"#64748B\">จำนวนงาน</text></svg>';\n    box.innerHTML = svg;\n  }\n\n  function stageLegendHtml(){\n    return STAGES.map(function(s){ return '<span><i style=\"background:' + s.c + '\"></i>' + s.l + '</span>'; }).join('');\n  }\n\n  function renderDonut(list){\n    var total = list.length, cnt = { OPEN: 0, PROG: 0, REVIEW: 0, DONE: 0 };\n    list.forEach(function(r){ cnt[r.stage]++; });\n    var C = 2 * Math.PI * 42, acc = 0, segs = '';\n    STAGES.forEach(function(s){\n      var n = cnt[s.k]; if (!n) return;\n      var len = n / total * C;\n      segs += '<circle cx=\"60\" cy=\"60\" r=\"42\" fill=\"none\" stroke=\"' + s.c + '\" stroke-width=\"20\" stroke-dasharray=\"' + len + ' ' + (C - len) + '\" stroke-dashoffset=\"' + (-acc) + '\"><title>' + s.l + ' ' + n + '</title></circle>';\n      acc += len;\n    });\n    var p = pct(cnt.DONE, total);\n    document.getElementById('donutBox').innerHTML =\n      '<svg class=\"donut\" viewBox=\"0 0 120 120\" role=\"img\" aria-label=\"สัดส่วนสถานะงาน\"><g transform=\"rotate(-90 60 60)\"><circle cx=\"60\" cy=\"60\" r=\"42\" fill=\"none\" stroke=\"#F1F5F9\" stroke-width=\"20\"></circle>' + segs + '</g>' +\n      '<text x=\"60\" y=\"60\" text-anchor=\"middle\" font-size=\"20\" font-weight=\"800\">' + p + '%</text><text x=\"60\" y=\"75\" text-anchor=\"middle\" font-size=\"8\" style=\"fill:#64748B\">เสร็จแล้ว</text></svg>' +\n      '<div class=\"dleg\">' + STAGES.map(function(s){\n        return '<span><i style=\"background:' + s.c + '\"></i>' + s.l + ' <b>' + cnt[s.k] + '</b>' + (total ? ' (' + pct(cnt[s.k], total) + '%)' : '') + '</span>';\n      }).join('') + '</div>';\n  }\n\n  function renderWatch(list){\n    var watch = [];\n    list.forEach(function(r){\n      if (r.status === 'COMPLETE' || r.closed) return;\n      if (r.overdue) watch.push({ r: r, k: 'late', tag: 'เลย ' + r.lateDays + ' วัน', w: 0 - r.lateDays });\n      else if (r.daysLeft !== null && r.daysLeft <= 3) watch.push({ r: r, k: 'soon', tag: r.daysLeft === 0 ? 'ครบกำหนดวันนี้' : 'อีก ' + r.daysLeft + ' วัน', w: r.daysLeft });\n      else if (r.notTaken) watch.push({ r: r, k: 'idle', tag: 'ยังไม่มีคนรับ', w: 99 });\n    });\n    watch.sort(function(a, b){ return a.w - b.w; });\n    document.getElementById('watchCount').textContent = watch.length ? watch.length + ' งาน' : '';\n    var wh = watch.slice(0, 7).map(function(x){\n      return '<div class=\"w-item w-' + x.k + '\"><div class=\"t\"><b>' + esc(x.r.task) + '</b><small>' + esc(x.r.project) + ' · ' + esc(x.r.dev) + '</small></div><span class=\"tag\">' + x.tag + '</span></div>';\n    }).join('');\n    if (watch.length > 7) wh += '<div style=\"text-align:center;font-size:12.5px;color:var(--soft)\">และอีก ' + (watch.length - 7) + ' งาน</div>';\n    document.getElementById('watchBox').innerHTML = wh || '<div class=\"ok-msg\">✓ ไม่มีงานที่ต้องตามเป็นพิเศษ</div>';\n  }\n\n  /* ---------- กราฟแท่งซ้อน เสร็จทันกำหนด / เสร็จช้า (กรองด้วยปฏิทิน) ---------- */\n  function renderTl(list){\n    var tb = document.getElementById('tlBox'), tnote = document.getElementById('tlNote');\n    var fromV = document.getElementById('tlFrom').value, toV = document.getElementById('tlTo').value;\n    var allDone = list.filter(function(r){ return r.status === 'COMPLETE'; });\n    var withData = allDone.filter(function(r){ return r.doneAt && r.end; });\n    var skipped = allDone.length - withData.length;\n    var doneList = withData.filter(function(r){\n      var kk = dayKey(r.doneAt);\n      return !(fromV && kk < fromV) && !(toV && kk > toV);\n    });\n    if (!doneList.length) {\n      tb.innerHTML = '<div class=\"empty\">ไม่มีงานที่เสร็จในช่วงวันที่เลือก</div>';\n      tnote.textContent = skipped > 0 ? '(ไม่นับ ' + skipped + ' งานที่ไม่มีวันสิ้นสุด/วันเสร็จ)' : '';\n      return;\n    }\n    var DAY = 86400000;\n    function d0(d){ return new Date(d.getFullYear(), d.getMonth(), d.getDate()); }\n    var now = d0(new Date()), dayMap = {}, minT = Infinity, maxT = -Infinity;\n    doneList.forEach(function(r){\n      dayMap[dayKey(r.doneAt)] = 1;\n      var t = d0(r.doneAt).getTime();\n      if (t < minT) minT = t; if (t > maxT) maxT = t;\n    });\n    var nDays = Object.keys(dayMap).length, spanDays = Math.round((maxT - minT) / DAY);\n    var gm = nDays <= 31 ? 'day' : (spanDays <= 182 ? 'week' : 'month');\n    function bstart(d){\n      var x = d0(d);\n      if (gm === 'week') x.setDate(x.getDate() - ((x.getDay() + 6) % 7));\n      else if (gm === 'month') x.setDate(1);\n      return x;\n    }\n    var bmap = {};\n    doneList.forEach(function(r){\n      var b = bstart(r.doneAt), key = b.getTime();\n      var o = bmap[key] || (bmap[key] = { d: b, on: 0, late: 0 });\n      if (d0(r.doneAt).getTime() > d0(r.end).getTime()) o.late++; else o.on++;\n    });\n    var buckets = [], onT = [], lateT = [];\n    Object.keys(bmap).map(Number).sort(function(a, b){ return a - b; }).forEach(function(key){\n      buckets.push(bmap[key].d); onT.push(bmap[key].on); lateT.push(bmap[key].late);\n    });\n    var n = buckets.length, i, ti = -1, nowB = bstart(now).getTime();\n    buckets.forEach(function(b, k){ if (b.getTime() === nowB) ti = k; });\n    function lab(d){ return gm === 'month' ? p2(d.getMonth() + 1) + '/' + d.getFullYear() : p2(d.getDate()) + '/' + p2(d.getMonth() + 1); }\n    function tip(d){\n      if (gm === 'month') return 'เดือน ' + p2(d.getMonth() + 1) + '/' + d.getFullYear();\n      if (gm === 'week') return 'สัปดาห์ ' + fmt(d) + ' - ' + fmt(new Date(d.getFullYear(), d.getMonth(), d.getDate() + 6));\n      return 'วันที่ ' + fmt(d);\n    }\n    var W = 640, H = 270, pl = 34, pr = 14, pt = 22, pb = 30;\n    var ymax = Math.max.apply(null, onT.map(function(v, k){ return v + lateT[k]; }).concat([1]));\n    var step = Math.max(1, Math.ceil(ymax / 5)), top = Math.ceil(ymax / step) * step;\n    var slot = (W - pl - pr) / n;\n    function X(k){ return pl + (k + 0.5) * slot; }\n    function Y(v){ return pt + (1 - v / top) * (H - pt - pb); }\n    var svg = '<svg viewBox=\"0 0 ' + W + ' ' + H + '\" style=\"width:100%;height:auto;display:block\" role=\"img\" aria-label=\"กราฟแท่งซ้อนเสร็จทันกำหนดและเสร็จช้า\">';\n    for (var v = 0; v <= top; v += step) {\n      svg += '<line x1=\"' + pl + '\" x2=\"' + (W - pr) + '\" y1=\"' + Y(v) + '\" y2=\"' + Y(v) + '\" stroke=\"#E2E8F0\" stroke-dasharray=\"3 4\"></line>' +\n             '<text x=\"' + (pl - 6) + '\" y=\"' + (Y(v) + 4) + '\" text-anchor=\"end\" font-size=\"12\" fill=\"#94A3B8\">' + v + '</text>';\n    }\n    var ticks = Math.min(n, 12), seen = {};\n    for (var q = 0; q < ticks; q++) {\n      var k = Math.round(q * (n - 1) / Math.max(ticks - 1, 1));\n      if (seen[k]) continue; seen[k] = 1;\n      var anchor = (q === 0 && n > 12) ? 'start' : ((q === ticks - 1 && n > 12) ? 'end' : 'middle');\n      svg += '<text x=\"' + X(k) + '\" y=\"' + (H - 8) + '\" text-anchor=\"' + anchor + '\" font-size=\"12\" fill=\"#64748B\">' + lab(buckets[k]) + '</text>';\n    }\n    if (ti >= 0) {\n      if (gm === 'day') svg += '<line x1=\"' + X(ti) + '\" x2=\"' + X(ti) + '\" y1=\"' + pt + '\" y2=\"' + (H - pb) + '\" stroke=\"#EF4444\" stroke-width=\"1.5\" stroke-dasharray=\"5 4\"></line>';\n      else svg += '<rect x=\"' + (pl + ti * slot) + '\" y=\"' + pt + '\" width=\"' + slot + '\" height=\"' + (H - pt - pb) + '\" fill=\"#EF4444\" opacity=\"0.08\"></rect>';\n    }\n    var bw = Math.max(3, Math.min(40, slot * 0.6)), base = Y(0);\n    for (i = 0; i < n; i++) {\n      var a1 = onT[i], b1 = lateT[i], tot = a1 + b1, x = X(i) - bw / 2;\n      var tt = tip(buckets[i]) + ' · เสร็จทันกำหนด ' + a1 + ' งาน · เสร็จช้า ' + b1 + ' งาน (ช้า ' + Math.round(b1 / tot * 100) + '%)';\n      var yOn = Y(a1), yTop = Y(tot);\n      if (a1) {\n        svg += '<rect x=\"' + x.toFixed(1) + '\" y=\"' + yOn.toFixed(1) + '\" width=\"' + bw.toFixed(1) + '\" height=\"' + (base - yOn).toFixed(1) + '\" fill=\"#1F6F5C\"><title>' + tt + '</title></rect>';\n        if (n <= 16 && base - yOn >= 18) svg += '<text x=\"' + X(i).toFixed(1) + '\" y=\"' + (yOn + 15).toFixed(1) + '\" text-anchor=\"middle\" font-size=\"12\" font-weight=\"600\" fill=\"#FFFDF8\">' + a1 + '</text>';\n      }\n      if (b1) {\n        svg += '<rect x=\"' + x.toFixed(1) + '\" y=\"' + yTop.toFixed(1) + '\" width=\"' + bw.toFixed(1) + '\" height=\"' + (yOn - yTop).toFixed(1) + '\" fill=\"#C4503F\"><title>' + tt + '</title></rect>';\n        if (n <= 16 && yOn - yTop >= 18) svg += '<text x=\"' + X(i).toFixed(1) + '\" y=\"' + (yTop + 15).toFixed(1) + '\" text-anchor=\"middle\" font-size=\"12\" font-weight=\"600\" fill=\"#FFFDF8\">' + b1 + '</text>';\n      }\n      if (n <= 16) svg += '<text x=\"' + X(i).toFixed(1) + '\" y=\"' + (yTop - 5).toFixed(1) + '\" text-anchor=\"middle\" font-size=\"12\" font-weight=\"700\" fill=\"#1E293B\">' + tot + '</text>';\n    }\n    svg += '</svg>';\n    tb.innerHTML = svg;\n    var modeName = { day: 'รายวัน', week: 'รายสัปดาห์', month: 'รายเดือน' }[gm];\n    tnote.textContent = modeName + ' (อัตโนมัติ) · ' + doneList.length + ' งานที่เสร็จ' + (skipped > 0 ? ' (ไม่นับ ' + skipped + ' งานที่ไม่มีวันสิ้นสุด/วันเสร็จ)' : '');\n  }\n\n  /* ---------- ตารางสรุป (Project / ผู้พัฒนา) ---------- */\n  function pcell(v, kind){\n    var cls = kind === 'late' ? 'p-bad' : (v >= 75 ? 'p-good' : (v >= 40 ? 'p-mid' : 'p-bad'));\n    return '<td class=\"pc ' + (kind === 'send' ? 'pg' : (kind === 'ok' ? 'pb' : 'pr')) + ' ' + cls + '\">' + v + '%</td>';\n  }\n  function renderGroupTable(kind, list, keyFn, boxId, selId, firstLabel){\n    var sel = document.getElementById(selId).value;\n    var gs = groupBy(stageFilter(list, sel), keyFn);\n    groupCache[kind] = gs;\n    var T = { total: 0, OPEN: 0, PROG: 0, REVIEW: 0, DONE: 0, late: 0 };\n    var html = '<table class=\"gt\"><thead><tr><th class=\"l\">' + firstLabel + '</th><th>ทั้งหมด</th>' +\n      '<th class=\"hc-open\">รอรับงาน</th><th class=\"hc-prog\">กำลังดำเนินการ</th><th class=\"hc-review\">รอตรวจรับ</th><th class=\"hc-done\">เสร็จแล้ว</th><th class=\"hc-late\">เลยกำหนด</th>' +\n      '<th class=\"h-g\">ส่งงานแล้ว %</th><th class=\"h-b\">ตรวจรับสำเร็จ %</th><th class=\"h-r\">เลยกำหนด %</th></tr></thead><tbody>';\n    gs.forEach(function(g, i){\n      Object.keys(T).forEach(function(k){ T[k] += g[k]; });\n      html += '<tr class=\"grow\" data-kind=\"' + kind + '\" data-gi=\"' + i + '\"><td class=\"l\" title=\"' + esc(g.name) + '\">' + (openG[kind] === g.name ? '▾ ' : '▸ ') + esc(g.name) + '</td>' +\n        '<td class=\"tot\">' + g.total + '</td><td class=\"n-open\">' + g.OPEN + '</td><td class=\"n-prog\">' + g.PROG + '</td><td class=\"n-review\">' + g.REVIEW + '</td><td class=\"n-done\">' + g.DONE + '</td><td class=\"n-late\">' + g.late + '</td>' +\n        pcell(pct(g.REVIEW + g.DONE, g.total), 'send') + pcell(pct(g.DONE, g.total), 'ok') + pcell(pct(g.late, g.total), 'late') + '</tr>';\n      if (openG[kind] === g.name) {\n        var items = g.items.slice().sort(function(a, b){ return (b.start ? b.start.getTime() : 0) - (a.start ? a.start.getTime() : 0); });\n        html += '<tr class=\"gdetail\"><td colspan=\"10\">' + items.map(function(r){\n          return '<div class=\"dev-item\" style=\"border-color:' + STAGES.filter(function(s){ return s.k === r.stage; })[0].c + '\"><div class=\"t\"><b>' + esc(r.task) + '</b><small>' +\n            esc(kind === 'proj' ? r.person : r.project) + ' · เริ่ม ' + fmt(r.start) + ' · กำหนด ' + fmt(r.end) +\n            (r.overdue ? ' · <span style=\"color:#DC2626;font-weight:700\">เลย ' + r.lateDays + ' วัน</span>' : '') +\n            (r.link ? ' · <a href=\"' + esc(r.link) + '\" target=\"_blank\" rel=\"noopener\">เปิดห้อง</a>' : '') + '</small></div><span class=\"badge ' + STAGE_BADGE[r.stage] + '\">' + STAGE_LABEL[r.stage] + '</span></div>';\n        }).join('') + '</td></tr>';\n      }\n    });\n    if (gs.length) {\n      html += '<tr class=\"gtotal\"><td class=\"l\">รวม</td><td>' + T.total + '</td><td class=\"n-open\">' + T.OPEN + '</td><td class=\"n-prog\">' + T.PROG + '</td><td class=\"n-review\">' + T.REVIEW + '</td><td class=\"n-done\">' + T.DONE + '</td><td class=\"n-late\">' + T.late + '</td>' +\n        pcell(pct(T.REVIEW + T.DONE, T.total), 'send') + pcell(pct(T.DONE, T.total), 'ok') + pcell(pct(T.late, T.total), 'late') + '</tr>';\n    }\n    html += '</tbody></table>';\n    document.getElementById(boxId).innerHTML = gs.length ? html : '<div class=\"empty\">ไม่มีข้อมูล</div>';\n    return { groups: gs, totals: T };\n  }\n  function tile(cls, val, lbl){ return '<div class=\"tile ' + cls + '\"><b>' + val + '</b><small>' + lbl + '</small></div>'; }\n\n  function renderProjSection(list){\n    var r = renderGroupTable('proj', list, function(x){ return x.project; }, 'projTbl', 'projSel', 'ชื่อ Project');\n    var T = r.totals, n = r.groups.length;\n    document.getElementById('projTiles').innerHTML =\n      tile('t-gray', n, 'Project') + tile('t-blue', T.total, 'งานทั้งหมด') + tile('t-blue', T.PROG, 'กำลังดำเนินการ') +\n      tile('t-amber', T.OPEN, 'รอรับงาน') + tile('t-purple', T.REVIEW, 'รอตรวจรับ') + tile('t-green', T.DONE, 'เสร็จแล้ว') +\n      tile('t-green', pct(T.REVIEW + T.DONE, T.total) + '%', 'ส่งงานแล้ว %') + tile('t-blue', pct(T.DONE, T.total) + '%', 'ตรวจรับสำเร็จ %') +\n      tile('t-red', pct(T.late, T.total) + '%', 'เลยกำหนด %') + tile('t-gray', n ? (T.total / n).toFixed(1) : '0', 'เฉลี่ยงาน/Project');\n  }\n\n  function renderDevSection(list){\n    var gs = groupBy(list, function(r){ return r.person; });\n    var named = gs.filter(function(g){ return g.name !== NO_OWNER; });\n    document.getElementById('devNote').textContent = named.length ? named.length + ' คน · ' + list.length + ' งาน' : '';\n    hbar('devBar', gs.slice(0, 12).map(function(g){\n      return { label: g.name, total: g.total, segs: STAGES.map(function(s){ return { v: g[s.k], c: s.c, t: s.l }; }) };\n    }), 'ยังไม่มีข้อมูลในตัวกรองนี้');\n    var pend = gs.map(function(g){ return { name: g.name, OPEN: g.OPEN, PROG: g.PROG, REVIEW: g.REVIEW, total: g.OPEN + g.PROG + g.REVIEW }; })\n      .filter(function(g){ return g.total > 0; }).sort(function(a, b){ return b.total - a.total; }).slice(0, 12);\n    hbar('devPend', pend.map(function(g){\n      return { label: g.name, total: g.total, segs: STAGES.slice(0, 3).map(function(s){ return { v: g[s.k], c: s.c, t: s.l }; }) };\n    }), 'ไม่มีงานค้าง');\n    var done = list.filter(function(r){ return r.successAt; }).length;\n    document.getElementById('devTiles').innerHTML =\n      tile('t-blue', list.length, 'งานทั้งหมด') + tile('t-gray', named.length, 'จำนวนผู้พัฒนา') +\n      tile('t-amber', named.length ? (list.length / named.length).toFixed(1) : '0', 'ค่าเฉลี่ยงาน/คน') +\n      tile('t-green', pct(done, list.length) + '%', 'ส่งงานแล้ว %');\n    renderGroupTable('dev', list, function(r){ return r.person; }, 'devTbl', 'devSel', 'ผู้พัฒนา');\n  }\n\n  /* ---------- render หลัก ---------- */\n  function render(){\n    var list = filtered(false), base = filtered(true);\n\n    document.getElementById('kAll').textContent = base.length;\n    document.getElementById('kOpen').textContent = base.filter(function(r){ return r.status === 'OPEN'; }).length;\n    document.getElementById('kProg').textContent = base.filter(function(r){ return r.status === 'IN_PROGRESS'; }).length;\n    document.getElementById('kDone').textContent = base.filter(function(r){ return r.status === 'COMPLETE'; }).length;\n    document.getElementById('kLate').textContent = base.filter(function(r){ return r.overdue; }).length;\n    var cur = document.getElementById('fStatus').value;\n    document.querySelectorAll('.kpi').forEach(function(k){ k.classList.toggle('active', k.getAttribute('data-status') === cur); });\n    document.getElementById('countInfo').textContent = 'แสดง ' + list.length + ' จาก ' + rows.length + ' งาน';\n\n    renderDonut(list);\n    renderProjBar(list);\n    renderWatch(list);\n    renderTl(list);\n    renderProjSection(list);\n    renderDevSection(list);\n\n    // ตารางรายการงาน\n    list.sort(function(a, b){\n      var x = a[sortKey], y = b[sortKey];\n      if (x instanceof Date || y instanceof Date) { x = x ? x.getTime() : 0; y = y ? y.getTime() : 0; }\n      if (typeof x === 'string') return x.localeCompare(y, 'th') * sortDir;\n      return ((x || 0) - (y || 0)) * sortDir;\n    });\n    document.getElementById('thead').innerHTML = COLS.map(function(c){\n      var arrow = c.key === sortKey ? (sortDir === 1 ? ' ▲' : ' ▼') : '';\n      return '<th data-key=\"' + c.key + '\"' + (c.nosort ? ' style=\"cursor:default\"' : '') + '>' + c.label + arrow + '</th>';\n    }).join('');\n    var html = '';\n    list.forEach(function(r, i){\n      var badge = '<span class=\"badge ' + STAGE_BADGE[r.stage] + '\">' + STAGE_LABEL[r.stage] + '</span>' +\n        (r.overdue ? '<span class=\"badge b-late\">เลย ' + r.lateDays + ' วัน</span>' : '') +\n        (r.closed ? '<span class=\"badge b-closed\">ปิดห้องแล้ว</span>' : '');\n      html += '<tr class=\"row\" data-i=\"' + i + '\">' +\n        '<td data-label=\"โปรเจกต์\"><span class=\"v\">' + esc(r.project) + '</span></td>' +\n        '<td data-label=\"ชื่องาน\"><span class=\"v\"><b>' + esc(r.task) + '</b></span></td>' +\n        '<td data-label=\"ผู้พัฒนา\"><span class=\"v\">' + esc(r.dev) + '</span></td>' +\n        '<td data-label=\"เริ่มพัฒนา\"><span class=\"v\">' + fmt(r.start) + '</span></td>' +\n        '<td data-label=\"สิ้นสุด\"><span class=\"v\">' + fmt(r.end) + '</span></td>' +\n        '<td data-label=\"สถานะ\"><span class=\"v\">' + badge + '</span></td>' +\n        '<td data-label=\"ผู้รับงาน\"><span class=\"v\">' + esc(r.taker) + '</span></td>' +\n        '<td data-label=\"เสร็จเมื่อ\"><span class=\"v\">' + fmt(r.doneAt, true) + '</span></td>' +\n        '<td data-label=\"ห้องงาน\"><span class=\"v\">' + (r.link ? '<a href=\"' + esc(r.link) + '\" target=\"_blank\" rel=\"noopener\" onclick=\"event.stopPropagation()\">เปิดห้อง</a>' : '-') + '</span></td></tr>';\n      if (openDetail === r.raw.topic_id) html += '<tr class=\"detail\"><td colspan=\"9\">' + (esc(r.detail) || '(ไม่มีรายละเอียด)') + '</td></tr>';\n    });\n    document.getElementById('tbody').innerHTML = html;\n    document.getElementById('emptyMsg').classList.toggle('hidden', list.length > 0);\n\n    var sel = document.getElementById('sortSel');\n    if (!sel.options.length) {\n      sel.innerHTML = COLS.filter(function(c){ return !c.nosort; }).map(function(c){ return '<option value=\"' + c.key + '\">' + c.label + '</option>'; }).join('');\n    }\n    sel.value = sortKey;\n    document.getElementById('sortDirBtn').textContent = sortDir === 1 ? '▲' : '▼';\n\n    var active = ['fProject','fStatus','fDev','fFrom','fTo'].filter(function(id){ return document.getElementById(id).value; }).length +\n      (document.getElementById('fHideClosed').checked ? 1 : 0);\n    var open = !document.getElementById('filtersBody').classList.contains('collapsed');\n    document.getElementById('btnFilterToggle').textContent = 'ตัวกรอง' + (active ? ' (' + active + ')' : '') + (open ? ' ▴' : ' ▾');\n\n    document.querySelectorAll('#tbody tr.row').forEach(function(tr){\n      tr.addEventListener('click', function(){\n        var r = list[+tr.getAttribute('data-i')];\n        openDetail = openDetail === r.raw.topic_id ? null : r.raw.topic_id;\n        render();\n      });\n    });\n    document.querySelectorAll('#thead th').forEach(function(th){\n      th.addEventListener('click', function(){\n        var k = th.getAttribute('data-key');\n        if (k === 'link') return;\n        if (sortKey === k) sortDir = -sortDir; else { sortKey = k; sortDir = 1; }\n        render();\n      });\n    });\n    if (sumIsOpen) renderSummary();\n  }\n\n  async function load(){\n    var btn = document.getElementById('btnRefresh'), err = document.getElementById('errBox');\n    btn.disabled = true; btn.textContent = 'กำลังโหลด...'; err.classList.add('hidden');\n    try {\n      var res = await fetch(DATA_URL, { cache: 'no-store' });\n      if (!res.ok) throw new Error('HTTP ' + res.status);\n      var data = await res.json();\n      rows = (data.rows || []).map(normalize);\n      fillSelect('fProject', uniq(rows.map(function(r){ return r.project; })));\n      fillSelect('fDev', uniq(rows.map(function(r){ return r.dev; })));\n      document.getElementById('updated').textContent = 'อัปเดตล่าสุด ' + fmt(new Date(), true);\n      render();\n    } catch (e) {\n      err.textContent = 'โหลดข้อมูลไม่สำเร็จ: ' + e.message;\n      err.classList.remove('hidden');\n      document.getElementById('updated').textContent = 'โหลดข้อมูลไม่สำเร็จ';\n    } finally {\n      btn.disabled = false; btn.textContent = '↻ รีเฟรช';\n    }\n  }\n\n  /* ===== ตั้งค่าเริ่มต้น + events ===== */\n  var SEL_OPTS = '<option value=\"\">ทุกสถานะ</option><option value=\"OPEN\">รอรับงาน</option><option value=\"PROG\">กำลังดำเนินการ</option><option value=\"REVIEW\">รอตรวจรับ</option><option value=\"DONE\">เสร็จแล้ว</option><option value=\"LATE\">เลยกำหนด</option>';\n  document.getElementById('projSel').innerHTML = SEL_OPTS;\n  document.getElementById('devSel').innerHTML = SEL_OPTS;\n  document.getElementById('stageLegend').innerHTML = stageLegendHtml();\n  document.getElementById('stageLegend2').innerHTML = stageLegendHtml();\n  ['projSel','devSel'].forEach(function(id){ document.getElementById(id).addEventListener('change', render); });\n  document.addEventListener('click', function(e){\n    var tr = e.target.closest ? e.target.closest('tr.grow') : null;\n    if (!tr) return;\n    var kind = tr.getAttribute('data-kind'), g = groupCache[kind][+tr.getAttribute('data-gi')];\n    if (!g) return;\n    openG[kind] = openG[kind] === g.name ? null : g.name;\n    render();\n  });\n\n  ['fSearch','fProject','fStatus','fDev','fFrom','fTo','fHideClosed'].forEach(function(id){\n    document.getElementById(id).addEventListener(id === 'fSearch' ? 'input' : 'change', render);\n  });\n  document.querySelectorAll('.kpi').forEach(function(k){\n    k.addEventListener('click', function(){\n      document.getElementById('fStatus').value = k.getAttribute('data-status');\n      render();\n    });\n  });\n  document.getElementById('btnReset').addEventListener('click', function(){\n    ['fSearch','fProject','fStatus','fDev','fFrom','fTo'].forEach(function(id){ document.getElementById(id).value = ''; });\n    document.getElementById('fHideClosed').checked = false;\n    render();\n  });\n  document.getElementById('btnRefresh').addEventListener('click', load);\n  document.getElementById('btnFilterToggle').addEventListener('click', function(){\n    document.getElementById('filtersBody').classList.toggle('collapsed');\n    document.getElementById('filtersActions').classList.toggle('collapsed');\n    render();\n  });\n  document.getElementById('sortSel').addEventListener('change', function(){ sortKey = this.value; sortDir = 1; render(); });\n  document.getElementById('sortDirBtn').addEventListener('click', function(){ sortDir = -sortDir; render(); });\n  ['tlFrom','tlTo'].forEach(function(id){ document.getElementById(id).addEventListener('change', render); });\n  document.querySelectorAll('#tlChips button').forEach(function(b){\n    b.addEventListener('click', function(){\n      var r = b.getAttribute('data-r');\n      var t = new Date(); t = new Date(t.getFullYear(), t.getMonth(), t.getDate());\n      var f = '', to = '';\n      if (r === '7' || r === '30') { var s = new Date(t); s.setDate(s.getDate() - (+r - 1)); f = dayKey(s); to = dayKey(t); }\n      else if (r === 'month') { f = dayKey(new Date(t.getFullYear(), t.getMonth(), 1)); to = dayKey(t); }\n      document.getElementById('tlFrom').value = f;\n      document.getElementById('tlTo').value = to;\n      render();\n    });\n  });\n\n  /* ===== สรุปผลงานรายผู้พัฒนา (modal + ส่งเข้า Telegram) ===== */\n  var sumIsOpen = false, sumOpenKey = null, sumRows = [], sumTotals = {};\n  function sumGroup(list){\n    var by = {};\n    function g(k){ return by[k] || (by[k] = { name: k, closed: [], wait: [], todo: [] }); }\n    list.forEach(function(r){\n      if (r.successAt) {\n        var k = r.devName || NO_OWNER;\n        (r.status === 'COMPLETE' ? g(k).closed : g(k).wait).push(r);\n      } else if (r.status !== 'COMPLETE') {\n        g(r.devName || NO_OWNER).todo.push(r);\n      }\n    });\n    return Object.keys(by).map(function(k){\n      var v = by[k]; v.sent = v.closed.length + v.wait.length;\n      v.late = v.todo.filter(function(r){ return r.overdue; }).length;\n      return v;\n    }).sort(function(a, b){\n      if (a.name === NO_OWNER) return 1; if (b.name === NO_OWNER) return -1;\n      return (b.sent + b.todo.length) - (a.sent + a.todo.length) || a.name.localeCompare(b.name, 'th');\n    });\n  }\n  function buildSummary(){\n    var from = document.getElementById('sFrom').value, to = document.getElementById('sTo').value, dev = document.getElementById('sDev').value;\n    var list = rows.filter(function(r){\n      if (from && (!r.start || dayKey(r.start) < from)) return false;\n      if (to && (!r.start || dayKey(r.start) > to)) return false;\n      return true;\n    });\n    sumRows = sumGroup(list);\n    if (dev) sumRows = sumRows.filter(function(v){ return v.name === dev; });\n    sumTotals = { sent: 0, ok: 0, wait: 0, todo: 0, late: 0 };\n    sumRows.forEach(function(v){ sumTotals.sent += v.sent; sumTotals.ok += v.closed.length; sumTotals.wait += v.wait.length; sumTotals.todo += v.todo.length; sumTotals.late += v.late; });\n  }\n  function fillSumDevs(){\n    var el = document.getElementById('sDev'), cur = el.value;\n    var names = sumGroup(rows).map(function(v){ return v.name; }).filter(function(x){ return x !== NO_OWNER; }).sort(function(a, b){ return a.localeCompare(b, 'th'); });\n    el.innerHTML = '<option value=\"\">ทั้งหมด</option>' + names.map(function(v){ return '<option value=\"' + esc(v) + '\">' + esc(v) + '</option>'; }).join('');\n    el.value = names.indexOf(cur) !== -1 ? cur : '';\n  }\n  function sumItems(arr, cls){\n    return arr.map(function(r){\n      var extra = r.overdue ? ' · <span class=\"c-late\">เลย ' + r.lateDays + ' วัน</span>' : '';\n      var when = r.successAt ? ' · ส่งงาน ' + fmt(r.successAt, true) : (r.end ? ' · กำหนด ' + fmt(r.end) : '');\n      return '<div class=\"sum-item ' + cls + '\"><div><b>' + esc(r.task) + '</b><small>' + esc(r.project) + when + extra + '</small></div>' +\n        (r.link ? '<a href=\"' + esc(r.link) + '\" target=\"_blank\" rel=\"noopener\">เปิดห้อง</a>' : '') + '</div>';\n    }).join('');\n  }\n  function renderSummary(){\n    fillSumDevs();\n    buildSummary();\n    var body = document.getElementById('sumBody'), html = '', T = sumTotals;\n    sumRows.forEach(function(v, i){\n      html += '<tr class=\"srow\" data-si=\"' + i + '\"><td><b>' + (sumOpenKey === v.name ? '▾ ' : '▸ ') + esc(v.name) + '</b></td>' +\n        '<td class=\"n\">' + v.sent + '</td><td class=\"n c-ok\">' + v.closed.length + '</td><td class=\"n c-wait\">' + v.wait.length + '</td>' +\n        '<td class=\"n c-todo\">' + v.todo.length + '</td><td class=\"n ' + (v.late ? 'c-late' : '') + '\">' + v.late + '</td></tr>';\n      if (sumOpenKey === v.name) {\n        var dd = '';\n        if (v.closed.length) dd += '<div class=\"sum-grp c-ok\">ตรวจรับแล้ว (' + v.closed.length + ')</div>' + sumItems(v.closed, 'g-ok');\n        if (v.wait.length) dd += '<div class=\"sum-grp c-wait\">ส่งงานแล้ว รอตรวจรับ (' + v.wait.length + ')</div>' + sumItems(v.wait, 'g-wait');\n        if (v.todo.length) dd += '<div class=\"sum-grp c-todo\">งานยังไม่เสร็จ (' + v.todo.length + ')</div>' + sumItems(v.todo, 'g-todo');\n        html += '<tr class=\"sum-detail\"><td colspan=\"6\">' + dd + '</td></tr>';\n      }\n    });\n    if (sumRows.length) html += '<tr class=\"stotal\"><td>รวม</td><td class=\"n\">' + T.sent + '</td><td class=\"n\">' + T.ok + '</td><td class=\"n\">' + T.wait + '</td><td class=\"n\">' + T.todo + '</td><td class=\"n\">' + T.late + '</td></tr>';\n    body.innerHTML = html;\n    document.getElementById('sumEmpty').classList.toggle('hidden', sumRows.length > 0);\n    document.getElementById('btnSumSend').disabled = !sumRows.length;\n    body.querySelectorAll('tr.srow').forEach(function(tr){\n      tr.addEventListener('click', function(){\n        var k = sumRows[+tr.getAttribute('data-si')].name;\n        sumOpenKey = sumOpenKey === k ? null : k;\n        renderSummary();\n      });\n    });\n  }\n  function setSumStatus(msg, cls){ var s = document.getElementById('sumStatus'); s.textContent = msg || ''; s.className = 'sum-status' + (cls ? ' ' + cls : ''); }\n  function openSummary(){ sumIsOpen = true; setSumStatus(''); document.getElementById('sumModal').classList.remove('hidden'); renderSummary(); }\n  function closeSummary(){ sumIsOpen = false; document.getElementById('sumModal').classList.add('hidden'); }\n  document.getElementById('btnSummary').addEventListener('click', openSummary);\n  document.getElementById('btnSumClose').addEventListener('click', closeSummary);\n  document.getElementById('sumModal').addEventListener('click', function(e){ if (e.target === this) closeSummary(); });\n  document.addEventListener('keydown', function(e){ if (e.key === 'Escape' && sumIsOpen) closeSummary(); });\n  ['sFrom','sTo','sDev'].forEach(function(id){ document.getElementById(id).addEventListener('change', function(){ setSumStatus(''); renderSummary(); }); });\n  document.getElementById('btnSumReset').addEventListener('click', function(){\n    document.getElementById('sFrom').value = ''; document.getElementById('sTo').value = ''; document.getElementById('sDev').value = '';\n    setSumStatus(''); renderSummary();\n  });\n  document.getElementById('btnSumSend').addEventListener('click', async function(){\n    buildSummary();\n    if (!sumRows.length) { alert('ไม่มีข้อมูลให้ส่งครับ'); return; }\n    if (!confirm('ยืนยันส่งสรุปนี้เข้ากลุ่ม Telegram ใช่หรือไม่?')) return;\n    var btn = this; btn.disabled = true; btn.textContent = 'กำลังส่ง...'; setSumStatus('');\n    var payload = {\n      from: document.getElementById('sFrom').value,\n      to: document.getElementById('sTo').value,\n      dev: document.getElementById('sDev').value,\n      totals: sumTotals,\n      rows: sumRows.map(function(v){ return { name: v.name, sent: v.sent, closed: v.closed.length, wait: v.wait.length, todo: v.todo.length, late: v.late }; })\n    };\n    try {\n      var res = await fetch(SEND_URL, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });\n      if (!res.ok) throw new Error('HTTP ' + res.status);\n      setSumStatus('ส่งสรุปเข้ากลุ่มเรียบร้อยแล้ว ✓ (' + fmt(new Date(), true) + ')', 'ok');\n    } catch (e) {\n      setSumStatus('ส่งไม่สำเร็จ: ' + e.message, 'err');\n    } finally {\n      btn.disabled = false; btn.textContent = 'ยืนยันส่งข้อมูล';\n    }\n  });\n\n  load();\n</script>\n</body>\n</html>\n"
+      },
+      "id": "260fccc5-c70b-4b8a-a9d8-e3bc9ef8d10f",
+      "name": "HTML - Dashboard",
+      "type": "n8n-nodes-base.html",
+      "typeVersion": 1.2,
+      "position": [
+        8352,
+        10048
+      ]
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Schedule Trigger - แจ้งก่อนเริ่มงาน 9 โมง": {
+      "main": [
+        [
+          {
+            "node": "Google Sheets - อ่านงานทั้งหมด1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code - กรองงานใกล้เริ่ม": {
+      "main": [
+        [
+          {
+            "node": "Telegram - แจ้งเริ่มงาน (ห้องแจ้งเริ่มงาน)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Telegram - แจ้งเริ่มงาน (ห้องแจ้งเริ่มงาน)": {
+      "main": [
+        [
+          {
+            "node": "Google Sheets - บันทึกแจ้งเริ่มงานแล้ว",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Google Sheets - อ่านงานทั้งหมด1": {
+      "main": [
+        [
+          {
+            "node": "Code - กรองงานใกล้เริ่ม",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Telegram Trigger (#งาน)": {
+      "main": [
+        [
+          {
+            "node": "Code - ตรวจคำสั่ง # และแยกข้อมูล",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Filter Topic Messages",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "IF - ตรวจจับปิด Topic",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code - ตรวจคำสั่ง # และแยกข้อมูล": {
+      "main": [
+        [
+          {
+            "node": "Google Sheets - อ่านห้องที่อนุญาต (AllowedRooms)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Webhook (เปิดหน้าฟอร์ม)": {
+      "main": [
+        [
+          {
+            "node": "HTML",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTML": {
+      "main": [
+        [
+          {
+            "node": "Respond Web Form",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Webhook (รับข้อมูลจากฟอร์ม)": {
+      "main": [
+        [
+          {
+            "node": "Code - เตรียมข้อมูลจากฟอร์ม",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code - เตรียมข้อมูลจากฟอร์ม": {
+      "main": [
+        [
+          {
+            "node": "HTTP Request - ดึงไอคอน Topic",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP Request - ดึงไอคอน Topic": {
+      "main": [
+        [
+          {
+            "node": "HTTP Request - สร้างห้อง Topic ใหม่",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP Request - สร้างห้อง Topic ใหม่": {
+      "main": [
+        [
+          {
+            "node": "Google Sheets - บันทึกงานใหม่",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Google Sheets - บันทึกงานใหม่": {
+      "main": [
+        [
+          {
+            "node": "Telegram - ส่งรายละเอียดงานใน Topic",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Telegram - ส่งรายละเอียดงานใน Topic": {
+      "main": [
+        [
+          {
+            "node": "Telegram - ตอบกลับผู้พัฒนา (Reply)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Telegram - ตอบกลับผู้พัฒนา (Reply)": {
+      "main": [
+        [
+          {
+            "node": "Respond หลังจากส่งฟอร์มสำเร็จ",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Filter Topic Messages": {
+      "main": [
+        [
+          {
+            "node": "Google Sheets - Read Task",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Google Sheets - Read Task": {
+      "main": [
+        [
+          {
+            "node": "Check Action Type (#fix)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check Action Type (#fix)": {
+      "main": [
+        [
+          {
+            "node": "Google Sheets - อ่าน Developers",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Is First Reply?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Update Sheet (Complete)": {
+      "main": [
+        [
+          {
+            "node": "Telegram - แจ้งปิดงาน",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP Request - ดึงไอคอน Topic (เสร็จงาน)": {
+      "main": [
+        [
+          {
+            "node": "Edit Topic Icon (✅)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Is First Reply?": {
+      "main": [
+        [
+          {
+            "node": "Update Sheet (In Progress)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Update Sheet (In Progress)": {
+      "main": [
+        [
+          {
+            "node": "HTTP Request - ดึงไอคอน Topic (กำลังดำเนินการ)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP Request - ดึงไอคอน Topic (กำลังดำเนินการ)": {
+      "main": [
+        [
+          {
+            "node": "Edit Topic Icon (✍️)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "IF - ตรวจจับปิด Topic": {
+      "main": [
+        [
+          {
+            "node": "Google Sheets - บันทึกวันที่ปิดห้อง",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Schedule Trigger - เตือนงาน 9 โมง": {
+      "main": [
+        [
+          {
+            "node": "Google Sheets - อ่านงานทั้งหมด",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Google Sheets - อ่านงานทั้งหมด": {
+      "main": [
+        [
+          {
+            "node": "Code - กรองงานครบกำหนด",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code - กรองงานครบกำหนด": {
+      "main": [
+        [
+          {
+            "node": "Telegram - เตือนงานใน Topic",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Telegram - เตือนงานใน Topic": {
+      "main": [
+        [
+          {
+            "node": "Google Sheets - บันทึกแจ้งเตือนแล้ว",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Google Sheets - อ่านห้องที่อนุญาต (AllowedRooms)": {
+      "main": [
+        [
+          {
+            "node": "Code - ตรวจสิทธิ์ห้อง",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code - ตรวจสิทธิ์ห้อง": {
+      "main": [
+        [
+          {
+            "node": "Bot Reply with Form Link",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Google Sheets - อ่าน Developers": {
+      "main": [
+        [
+          {
+            "node": "Code - เช็คว่าเป็นผู้พัฒนา",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code - เช็คว่าเป็นผู้พัฒนา": {
+      "main": [
+        [
+          {
+            "node": "IF - เป็นผู้พัฒนาไหม",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "IF - เป็นผู้พัฒนาไหม": {
+      "main": [
+        [
+          {
+            "node": "IF - ผู้พัฒนาพิมพ์ #success",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "IF - ผู้ตรวจพิมพ์ #success",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Telegram - แจ้งปิดงาน": {
+      "main": [
+        [
+          {
+            "node": "HTTP Request - ดึงไอคอน Topic (เสร็จงาน)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Edit Topic Icon (✅)": {
+      "main": [
+        [
+          {
+            "node": "Close Topic (closeForumTopic)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Webhook (เปิดหน้า Dashboard)": {
+      "main": [
+        [
+          {
+            "node": "HTML - Dashboard",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Webhook (ข้อมูล Dashboard)": {
+      "main": [
+        [
+          {
+            "node": "Google Sheets - อ่านงานสำหรับ Dashboard",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Google Sheets - อ่านงานสำหรับ Dashboard": {
+      "main": [
+        [
+          {
+            "node": "Code - เตรียมข้อมูล Dashboard",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code - เตรียมข้อมูล Dashboard": {
+      "main": [
+        [
+          {
+            "node": "Respond ข้อมูล Dashboard",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Update Sheet (Developer Success)": {
+      "main": [
+        [
+          {
+            "node": "Telegram - แท็กผู้ตรวจรับ (#success)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "IF - ผู้พัฒนาพิมพ์ #success": {
+      "main": [
+        [
+          {
+            "node": "Update Sheet (Developer Success)",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Telegram - ผู้พัฒนาใช้ #fix ไม่ได้",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "IF - ผู้ตรวจพิมพ์ #success": {
+      "main": [
+        [
+          {
+            "node": "Telegram - #success เฉพาะผู้พัฒนา",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Update Sheet (Complete)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Webhook (ส่งสรุปผู้พัฒนา)": {
+      "main": [
+        [
+          {
+            "node": "Code - สร้างข้อความสรุปผู้พัฒนา",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code - สร้างข้อความสรุปผู้พัฒนา": {
+      "main": [
+        [
+          {
+            "node": "Telegram - ส่งสรุปผู้พัฒนา",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Telegram - ส่งสรุปผู้พัฒนา": {
+      "main": [
+        [
+          {
+            "node": "Respond ส่งสรุปสำเร็จ",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTML - Dashboard": {
+      "main": [
+        [
+          {
+            "node": "Respond Dashboard",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "nodeGroups": []
+}
