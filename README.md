@@ -75,7 +75,7 @@ flowchart TD
 ### 2. เตรียม Google Sheet
 1. อัปโหลด `sheet-template.xlsx` ขึ้น Google Drive แล้วเปิดเป็น Google Sheets
 2. แชร์ชีตให้อีเมลของ Service Account แบบ **Editor**
-3. คัดลอก Sheet ID จาก URL: `https://docs.google.com/spreadsheets/d/<GOOGLE_SHEET_ID>/edit`
+3. คัดลอก Sheet ID จาก URL: `https://docs.google.com/spreadsheets/d/EXAMPLE_SHEET_ID/edit`
 
 ### 3. Import workflow
 ใน n8n เลือก **Import from File** แล้วเลือก `workflows/dispatch-room-bot.json`
@@ -86,16 +86,16 @@ flowchart TD
 | Telegram API (ใส่ bot token) | `Telegram Trigger (#งาน)` และ node `Telegram - ...` ทุกตัว รวมถึง `Bot Reply with Form Link` |
 | Google Service Account | node `Google Sheets - ...` และ `Update Sheet (...)` ทุกตัว |
 
-### 5. แทนที่ค่า placeholder
+### 5. แทนที่ค่าตัวอย่าง
 
-| Placeholder | ความหมาย | ตำแหน่ง |
+| ค่าตัวอย่าง | ความหมาย | ตำแหน่ง |
 |---|---|---|
-| `<TELEGRAM_BOT_TOKEN>` | token จาก BotFather | URL ของ node HTTP Request ทุกตัว |
-| `<GOOGLE_SHEET_ID>` | ID ของชีต | node Google Sheets ทุกตัว |
-| `<YOUR_N8N_DOMAIN>` | โดเมน n8n (ไม่ต้องใส่ `https://`) | `Code - ตรวจคำสั่ง # และแยกข้อมูล` |
-| `<NOTIFY_CHAT_ID>` | chat ID ของกลุ่มแจ้งเตือน (ขึ้นต้น `-100`) | node แจ้งเริ่มงาน และส่งสรุปผู้พัฒนา |
-| `<NOTIFY_THREAD_ID>` | ID ของ Topic แจ้งเตือน | node เดียวกับด้านบน |
-| `<DISPATCH_THREAD_ID>` | ID ของ Topic ที่รับลิงก์ห้องของงานที่สร้างจาก Dashboard | `Telegram - แจ้งลิงก์ห้อง (จาก Dashboard)` |
+| `123456789:EXAMPLE-BOT-TOKEN` | token จาก BotFather | URL ของ node HTTP Request ทุกตัว |
+| `EXAMPLE_SHEET_ID` | ID ของชีต | node Google Sheets ทุกตัว |
+| `n8n.example.com` | โดเมน n8n (ไม่ต้องใส่ `https://`) | `Code - ตรวจคำสั่ง # และแยกข้อมูล` |
+| `-1001234567890` | chat ID ของกลุ่มแจ้งเตือน (ขึ้นต้น `-100`) | node แจ้งเริ่มงาน และส่งสรุปผู้พัฒนา |
+| `111` | ID ของ Topic แจ้งเตือน | node เดียวกับด้านบน |
+| `222` | ID ของ Topic ที่รับลิงก์ห้องของงานที่สร้างจาก Dashboard | `Telegram - แจ้งลิงก์ห้อง (จาก Dashboard)` |
 
 จากลิงก์ Topic `https://t.me/c/1234567890/5` จะได้ chat ID `-1001234567890` และ thread ID `5`
 
@@ -132,7 +132,7 @@ flowchart TD
 - **ยังไม่มีคนรับงาน:** งานที่ถึงหรือเลยวันเริ่มพัฒนาและยังไม่มีข้อความในห้อง จะแท็กผู้พัฒนาวันละครั้ง จนกว่าจะมีคนพิมพ์ตอบ (ถ้าเลยวันสิ้นสุดด้วย จะได้รับการเตือนครบกำหนดอีกข้อความ)
 
 ### Dashboard
-เปิดที่ `https://<YOUR_N8N_DOMAIN>/webhook/dispatch-dashboard-v1`
+เปิดที่ `https://n8n.example.com/webhook/dispatch-dashboard-v1`
 
 สร้างงานใหม่จากปุ่มบน Dashboard ได้ (ต้องมีงานในชีตอย่างน้อย 1 งาน เพื่อให้ระบบรู้ chat ID ของกลุ่ม)
 
@@ -168,7 +168,7 @@ flowchart TD
 
 ## Webhook
 
-ทุก path อยู่ใต้ `https://<YOUR_N8N_DOMAIN>/webhook/`
+ทุก path อยู่ใต้ `https://n8n.example.com/webhook/`
 
 | Method | Path | หน้าที่ |
 |---|---|---|
