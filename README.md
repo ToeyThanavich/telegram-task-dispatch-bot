@@ -85,6 +85,7 @@ flowchart TD
 |---|---|
 | Telegram API (ใส่ bot token) | `Telegram Trigger (#งาน)` และ node `Telegram - ...` ทุกตัว รวมถึง `Bot Reply with Form Link` |
 | Google Service Account | node `Google Sheets - ...` และ `Update Sheet (...)` ทุกตัว |
+| Basic Auth (ตั้ง username และรหัสผ่านเอง) | node `Webhook (...)` ทุกตัว |
 
 ### 5. แทนที่ค่าตัวอย่าง
 
@@ -197,7 +198,7 @@ flowchart TD
 | แจ้งเตือนผิดเวลา | timezone ของ workflow |
 
 ## ความปลอดภัยและข้อจำกัด
-- **Webhook ทั้งหมดยังไม่มีการยืนยันตัวตน** ใครที่รู้ URL สามารถดูข้อมูลงาน ส่งฟอร์มปลอม หรือส่งข้อความสรุปเข้ากลุ่มได้ ก่อนใช้จริงควรจำกัดการเข้าถึง (Basic Auth, VPN หรือ IP allowlist) และตรวจข้อมูลผู้ส่งฝั่ง n8n
-- `dispatch-members-v1` เปิดเผยชื่อ, username และ Telegram ID ของผู้ที่เคยสร้างงาน
+- Webhook ทุกตัวตั้งค่าเป็น **Basic Auth** ต้องสร้าง Credential และเลือกในทุก node Webhook ก่อนใช้งาน
+- Basic Auth เป็นรหัสที่ทีมใช้ร่วมกัน ระบบยังไม่ได้ยืนยันว่าผู้ส่งฟอร์มเป็นใคร
 - การอัปเดตแถวอ้างอิงจาก `topic_id` อย่างเดียว ถ้าใช้หลายกลุ่มในชีตเดียว ID อาจซ้ำกันได้
 - ห้าม commit bot token, ไฟล์ key ของ Service Account หรือข้อมูลจริงจากชีต

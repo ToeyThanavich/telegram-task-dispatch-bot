@@ -189,7 +189,8 @@
         "responseMode": "responseNode",
         "options": {
           "allowedOrigins": "*"
-        }
+        },
+        "authentication": "basicAuth"
       },
       "id": "d54ee3c2-544f-451c-918f-e7cad1db8d15",
       "name": "Webhook (เปิดหน้าฟอร์ม)",
@@ -235,7 +236,8 @@
         "responseMode": "responseNode",
         "options": {
           "allowedOrigins": "*"
-        }
+        },
+        "authentication": "basicAuth"
       },
       "id": "4433bc07-d2b2-442c-97d3-3c0b1b3f0791",
       "name": "Webhook (รับข้อมูลจากฟอร์ม)",
@@ -1293,7 +1295,8 @@
         "responseMode": "responseNode",
         "options": {
           "allowedOrigins": "*"
-        }
+        },
+        "authentication": "basicAuth"
       },
       "id": "6941f8de-1d56-402d-ad04-ba27697aa4c3",
       "name": "Webhook (เปิดหน้า Dashboard)",
@@ -1325,7 +1328,8 @@
         "responseMode": "responseNode",
         "options": {
           "allowedOrigins": "*"
-        }
+        },
+        "authentication": "basicAuth"
       },
       "id": "7bdc59f5-e889-4187-ac11-95b118b0de4e",
       "name": "Webhook (ข้อมูล Dashboard)",
@@ -1544,7 +1548,8 @@
         "responseMode": "responseNode",
         "options": {
           "allowedOrigins": "*"
-        }
+        },
+        "authentication": "basicAuth"
       },
       "id": "d63d7989-be38-4962-9ecf-e985f5c2b254",
       "name": "Webhook (ส่งสรุปผู้พัฒนา)",
@@ -1658,7 +1663,8 @@
         "responseMode": "responseNode",
         "options": {
           "allowedOrigins": "*"
-        }
+        },
+        "authentication": "basicAuth"
       },
       "id": "b7e694c8-25b1-4037-85b8-390afb691860",
       "name": "Webhook (รายชื่อผู้พัฒนาสำหรับฟอร์ม)",
