@@ -30,6 +30,8 @@
 - เปลี่ยนไอคอน Topic ตามสถานะ (‼️ งานใหม่, ✍️ กำลังดำเนินการ, ✅ เสร็จแล้ว)
 - ส่งงานด้วย `#success` และตรวจรับ/ปิดห้องด้วย `#fix` โดยแยกสิทธิ์กัน
 - แจ้งเตือนเวลา 09:00: งานที่จะเริ่มภายใน 7 วัน และงานที่ครบหรือเลยกำหนด
+- เตือนทุกวันเมื่อถึงวันเริ่มพัฒนาแล้วแต่ยังไม่มีคนรับงาน
+- สร้างงานจาก Dashboard ได้ โดยเลือกโปรเจกต์และผู้พัฒนาในฟอร์ม
 - Dashboard: ตัวกรอง KPI กราฟ ตารางสรุป และส่งสรุปรายผู้พัฒนาเข้า Telegram
 
 ## ภาพรวมการทำงาน
@@ -93,6 +95,7 @@ flowchart TD
 | `<YOUR_N8N_DOMAIN>` | โดเมน n8n (ไม่ต้องใส่ `https://`) | `Code - ตรวจคำสั่ง # และแยกข้อมูล` |
 | `<NOTIFY_CHAT_ID>` | chat ID ของกลุ่มแจ้งเตือน (ขึ้นต้น `-100`) | node แจ้งเริ่มงาน และส่งสรุปผู้พัฒนา |
 | `<NOTIFY_THREAD_ID>` | ID ของ Topic แจ้งเตือน | node เดียวกับด้านบน |
+| `<DISPATCH_THREAD_ID>` | ID ของ Topic ที่รับลิงก์ห้องของงานที่สร้างจาก Dashboard | `Telegram - แจ้งลิงก์ห้อง (จาก Dashboard)` |
 
 จากลิงก์ Topic `https://t.me/c/1234567890/5` จะได้ chat ID `-1001234567890` และ thread ID `5`
 
@@ -126,9 +129,12 @@ flowchart TD
 ### การแจ้งเตือน (ทุกวัน 09:00)
 - **ก่อนเริ่มงาน:** งานที่จะเริ่มใน 0–7 วัน ส่งเข้าห้องแจ้งเริ่มงาน แจ้งครั้งเดียวต่องาน
 - **ครบ/เลยกำหนด:** ส่งเข้า Topic ของงาน วันละครั้งจนกว่าจะปิด โดยแท็กคนที่ตอบในห้องเป็นคนแรก ถ้ายังไม่มีจะแท็กผู้สร้างงาน
+- **ยังไม่มีคนรับงาน:** งานที่ถึงหรือเลยวันเริ่มพัฒนาและยังไม่มีข้อความในห้อง จะแท็กผู้พัฒนาวันละครั้ง จนกว่าจะมีคนพิมพ์ตอบ (ถ้าเลยวันสิ้นสุดด้วย จะได้รับการเตือนครบกำหนดอีกข้อความ)
 
 ### Dashboard
 เปิดที่ `https://<YOUR_N8N_DOMAIN>/webhook/dispatch-dashboard-v1`
+
+สร้างงานใหม่จากปุ่มบน Dashboard ได้ (ต้องมีงานในชีตอย่างน้อย 1 งาน เพื่อให้ระบบรู้ chat ID ของกลุ่ม)
 
 ## โครงสร้าง Google Sheet
 
@@ -142,7 +148,7 @@ flowchart TD
 | เริ่มดำเนินการ | `ticket_inprogress_time`, `ticket_inprogress_userid`, `ticket_inprogress_user` |
 | ส่งงาน | `developer`, `ticket_success_time`, `ticket_success_user`, `ticket_success_userid` |
 | ปิดงาน | `ticket_complete_time`, `ticket_complete_userid`, `ticket_complete_user`, `ticket_complete_message`, `topic_closed_time` |
-| แจ้งเตือน | `last_reminder_date`, `start_notified_date`, `last_unaccepted_reminder_date` (workflow เวอร์ชันนี้ยังไม่ใช้) |
+| แจ้งเตือน | `last_reminder_date`, `start_notified_date`, `last_unaccepted_reminder_date` |
 
 ค่า `ticket_status`: `OPEN`, `In Progress`, `COMPLETE`
 
@@ -168,6 +174,7 @@ flowchart TD
 |---|---|---|
 | GET | `dispatch-form-v1` | เปิดฟอร์มมอบหมายงาน |
 | POST | `dispatch-form-v1` | รับข้อมูลและสร้าง Topic |
+| GET | `dispatch-members-v1` | รายชื่อผู้พัฒนาสำหรับฟอร์มที่เปิดจาก Dashboard |
 | GET | `dispatch-dashboard-v1` | หน้า Dashboard |
 | GET | `dispatch-dashboard-data-v1` | ข้อมูล JSON ของ Dashboard |
 | POST | `dispatch-summary-send-v1` | ส่งสรุปผู้พัฒนาเข้า Telegram |
@@ -178,7 +185,7 @@ flowchart TD
 |---|---|
 | เพิ่มโปรเจกต์ | regex และตัวแปร `MAP` ใน `Code - ตรวจคำสั่ง # และแยกข้อมูล` |
 | เปลี่ยนจำนวนวันแจ้งล่วงหน้า | `DAYS_BEFORE` ใน `Code - กรองงานใกล้เริ่ม` |
-| เปลี่ยนเวลาแจ้งเตือน | node Schedule Trigger ทั้งสองตัว |
+| เปลี่ยนเวลาแจ้งเตือน | node Schedule Trigger ทั้งสามตัว |
 
 ## แก้ปัญหาเบื้องต้น
 
@@ -191,5 +198,6 @@ flowchart TD
 
 ## ความปลอดภัยและข้อจำกัด
 - **Webhook ทั้งหมดยังไม่มีการยืนยันตัวตน** ใครที่รู้ URL สามารถดูข้อมูลงาน ส่งฟอร์มปลอม หรือส่งข้อความสรุปเข้ากลุ่มได้ ก่อนใช้จริงควรจำกัดการเข้าถึง (Basic Auth, VPN หรือ IP allowlist) และตรวจข้อมูลผู้ส่งฝั่ง n8n
+- `dispatch-members-v1` เปิดเผยชื่อ, username และ Telegram ID ของผู้ที่เคยสร้างงาน
 - การอัปเดตแถวอ้างอิงจาก `topic_id` อย่างเดียว ถ้าใช้หลายกลุ่มในชีตเดียว ID อาจซ้ำกันได้
 - ห้าม commit bot token, ไฟล์ key ของ Service Account หรือข้อมูลจริงจากชีต
